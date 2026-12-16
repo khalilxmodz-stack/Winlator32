@@ -127,11 +127,20 @@ manifest = {
 print(f"Created Box86 install manifest with {len(files)} files")
 PY
 
-tar --zstd -cf "$ASSET_DIR/box86-$BOX86_VERSION.tzst" -C "$STAGING_DIR" .
+# Write the tar stream to disk first, then compress it separately.
+# This avoids failures in tar's built-in zstd pipe on some hosted runners.
+RAW_ARCHIVE="$WORK_DIR/box86-$BOX86_VERSION.tar"
+COMPRESSED_ARCHIVE="$ASSET_DIR/box86-$BOX86_VERSION.tzst"
+
+tar -cf "$RAW_ARCHIVE" -C "$STAGING_DIR" .
+test -s "$RAW_ARCHIVE"
+zstd -q -T0 -19 -f "$RAW_ARCHIVE" -o "$COMPRESSED_ARCHIVE"
+test -s "$COMPRESSED_ARCHIVE"
+zstd -q -t "$COMPRESSED_ARCHIVE"
 install -m 0644 "$SOURCE_DIR/system/box86.box86rc" "$ASSET_DIR/default.box86rc"
 
 ARCHIVE_LIST="$WORK_DIR/box86-archive-files.txt"
-tar --zstd -tf "$ASSET_DIR/box86-$BOX86_VERSION.tzst" > "$ARCHIVE_LIST"
+tar --zstd -tf "$COMPRESSED_ARCHIVE" > "$ARCHIVE_LIST"
 grep -q 'usr/local/bin/box86' "$ARCHIVE_LIST"
 grep -q 'etc/box86.box86rc' "$ARCHIVE_LIST"
 grep -q 'box86-manifest.json' "$ARCHIVE_LIST"

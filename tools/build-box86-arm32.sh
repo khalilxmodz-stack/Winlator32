@@ -33,7 +33,7 @@ header = Path(sys.argv[1]).read_text(encoding="utf-8")
 expected = sys.argv[2]
 parts = {}
 for name in ("MAJOR", "MINOR", "REVISION"):
-    match = re.search(r"#define\\s+BOX86_" + name + r"\\s+(\\d+)", header)
+    match = re.search(r"#define\s+BOX86_" + name + r"\s+(\d+)", header)
     if not match:
         raise SystemExit(f"Missing BOX86_{name} in source version header")
     parts[name] = match.group(1)
@@ -116,7 +116,7 @@ manifest = {
     "versionName": version,
     "files": files,
 }
-(staging / "box86-manifest.json").write_text(json.dumps(manifest, indent=2) + "\\n", encoding="utf-8")
+(staging / "box86-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 print(f"Created Box86 install manifest with {len(files)} files")
 PY
 

@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
+if [[ -z "$ANDROID_NDK_HOME" || ! -f "$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" ]]; then
+  echo "ERROR: Android NDK toolchain not found. Set ANDROID_NDK_HOME." >&2
+  exit 1
+fi
+
+# Pinned upstream source revision. The version is checked against box86version.h.
+BOX86_COMMIT="bb716a2a6576cc06da811bf55e31e2f6f03b7596"
+BOX86_VERSION="0.3.9"
+WORK_DIR="${RUNNER_TEMP:-$ROOT_DIR/.build}/box86-arm32"
+SOURCE_DIR="$WORK_DIR/source"
+BUILD_DIR="$WORK_DIR/build"
+STAGING_DIR="$WORK_DIR/staging"
+ASSET_DIR="$ROOT_DIR/app/app/src/main/assets/box86"
+
+rm -rf "$WORK_DIR"
+mkdir -p "$WORK_DIR"
+git init "$SOURCE_DIR"
+git -C "$SOURCE_DIR" remote add origin https://github.com/ptitSeb/box86.git
+git -C "$SOURCE_DIR" fetch --depth=1 origin "$BOX86_COMMIT"
+git -C "$SOURCE_DIR" checkout --detach FETCH_HEAD
+
+python3 - "$SOURCE_DIR/src/box86version.h" "$BOX86_VERSION" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+header = Path(sys.argv[1]).read_text(encoding="utf-8")
+expected = sys.argv[2]
+parts = {}
+for name in ("MAJOR", "MINOR", "REVISION"):
+    match = re.search(r"#define\\s+BOX86_" + name + r"\\s+(\\d+)", header)
+    if not match:
+        raise SystemExit(f"Missing BOX86_{name} in source version header")
+    parts[name] = match.group(1)
+actual = ".".join((parts["MAJOR"], parts["MINOR"], parts["REVISION"]))
+if actual != expected:
+    raise SystemExit(f"Pinned Box86 source version mismatch: expected {expected}, got {actual}")
+print(f"Building Box86 {actual} from pinned source revision")
+PY
+
+cmake -S "$SOURCE_DIR" -B "$BUILD_DIR" \
+  -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+  -DANDROID_ABI=armeabi-v7a \
+  -DANDROID_PLATFORM=android-26 \
+  -DANDROID_ARM_NEON=TRUE \
+  -DANDROID=ON \
+  -DARM_DYNAREC=ON \
+  -DNO_CONF_INSTALL=ON \
+  -DNO_LIB_INSTALL=ON \
+  -DNOGIT=ON \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_C_FLAGS="-marm" \
+  -DCMAKE_ASM_FLAGS="-marm"
+
+cmake --build "$BUILD_DIR" --target box86 --parallel 2
+
+BOX86_BIN="$BUILD_DIR/box86"
+if [[ ! -x "$BOX86_BIN" ]]; then
+  echo "ERROR: Box86 build output not found: $BOX86_BIN" >&2
+  exit 1
+fi
+
+python3 - "$BOX86_BIN" <<'PY'
+from pathlib import Path
+import struct
+import sys
+
+path = Path(sys.argv[1])
+data = path.read_bytes()[:64]
+if len(data) < 20 or data[:4] != bytes((0x7f, 0x45, 0x4c, 0x46)):
+    raise SystemExit("Box86 output is not an ELF executable")
+if data[4] != 1 or data[5] not in (1, 2):
+    raise SystemExit(f"Box86 output is not ELF32: class={data[4]}, data={data[5]}")
+machine = struct.unpack_from("<H" if data[5] == 1 else ">H", data, 18)[0]
+if machine != 40:
+    raise SystemExit(f"Box86 output is not ARM: e_machine={machine}, expected 40")
+print("Verified Box86 output: ELF32 / ARM")
+PY
+
+rm -rf "$STAGING_DIR"
+mkdir -p "$STAGING_DIR/usr/local/bin" \
+         "$STAGING_DIR/usr/lib/box86-i386-linux-gnu" \
+         "$STAGING_DIR/etc" \
+         "$ASSET_DIR"
+
+install -m 0755 "$BOX86_BIN" "$STAGING_DIR/usr/local/bin/box86"
+install -m 0644 "$SOURCE_DIR/system/box86.box86rc" "$STAGING_DIR/etc/box86.box86rc"
+
+# Include Box86's small x86 helper libraries used by its wrapper layer.
+for library in libgcc_s.so.1 libpng12.so.0 libstdc++.so.5 libstdc++.so.6 libunwind.so.8; do
+  if [[ -f "$SOURCE_DIR/x86lib/$library" ]]; then
+    install -m 0644 "$SOURCE_DIR/x86lib/$library" "$STAGING_DIR/usr/lib/box86-i386-linux-gnu/$library"
+  fi
+done
+
+tar --zstd -cf "$ASSET_DIR/box86-$BOX86_VERSION.tzst" -C "$STAGING_DIR" .
+install -m 0644 "$SOURCE_DIR/system/box86.box86rc" "$ASSET_DIR/default.box86rc"
+
+tar --zstd -tf "$ASSET_DIR/box86-$BOX86_VERSION.tzst" | grep -q 'usr/local/bin/box86'
+tar --zstd -tf "$ASSET_DIR/box86-$BOX86_VERSION.tzst" | grep -q 'etc/box86.box86rc'
+
+echo "Packaged Box86 $BOX86_VERSION into app assets:"
+ls -lh "$ASSET_DIR/box86-$BOX86_VERSION.tzst" "$ASSET_DIR/default.box86rc"

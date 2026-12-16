@@ -480,3 +480,203 @@ print("Patched: src/main/java/com/winlator/container/GraphicsDrivers.java and Bo
 PY
 
 echo "Winlator32 ARM32 source preparation complete."
+
+
+# Add a genuine 32-bit x86 Wine runtime and configure a Win32-only prefix.
+python3 - "$APP_MODULE_DIR" <<'PY'
+from pathlib import Path
+import sys
+
+app = Path(sys.argv[1])
+
+def replace_once(path: Path, old: str, new: str, label: str) -> None:
+    source = path.read_text(encoding="utf-8")
+    if new in source:
+        print(f"Already patched: {label}")
+        return
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(
+            f"Refusing ARM32 Wine32 patch ({label}): expected exactly one match, found {count}"
+        )
+    path.write_text(source.replace(old, new, 1), encoding="utf-8")
+    print(f"Patched: {label}")
+
+replace_once(
+    app / "src/main/java/com/winlator/xenvironment/RootFS.java",
+    '    private String winePath = "/opt/wine";',
+    '    private String winePath = "/usr";',
+    "RootFS default Wine path"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/xenvironment/RootFSInstaller.java",
+    '    public static final byte LATEST_VERSION = 24; // TODO increment it on rootfs update',
+    '    public static final byte LATEST_VERSION = 25; // Winlator32: Wine32 i386 overlay',
+    "RootFS version"
+)
+replace_once(
+    app / "src/main/java/com/winlator/xenvironment/RootFSInstaller.java",
+    '    public static final byte UPDATE_WINEPREFIX_VERSION = 16; // set it if main wine version change',
+    '    public static final byte UPDATE_WINEPREFIX_VERSION = 25; // Recreate prefixes for 32-bit Wine',
+    "Wine prefix migration version"
+)
+replace_once(
+    app / "src/main/java/com/winlator/xenvironment/RootFSInstaller.java",
+    '''            if (success) {
+                rootFS.createRFSVersionFile(LATEST_VERSION);
+                resetContainerRFSVersions(activity);
+            }
+            else AppUtils.showToast(activity, R.string.unable_to_install_system_files);''',
+    '''            if (success) {
+                // Keep the upstream RootFS and overlay it with the pinned i386 Wine runtime.
+                success = TarCompressorUtils.extract(
+                        TarCompressorUtils.Type.ZSTD, activity, "wine32/rootfs-i386.tzst", rootDir);
+            }
+
+            if (success) {
+                rootFS.createRFSVersionFile(LATEST_VERSION);
+                resetContainerRFSVersions(activity);
+            }
+            else AppUtils.showToast(activity, R.string.unable_to_install_system_files);''',
+    "Install Wine32 overlay after upstream RootFS"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/core/WineInfo.java",
+    '    public static final String MAIN_WINE_VERSION = "10.10";',
+    '    public static final String MAIN_WINE_VERSION = "5.0.3";',
+    "Main Wine version"
+)
+replace_once(
+    app / "src/main/java/com/winlator/core/WineInfo.java",
+    '''    public static boolean isMainWineVersion(String wineVersion) {
+        return wineVersion == null ||wineVersion.equals(MAIN_WINE_INFO.identifier());
+    }''',
+    '''    public static boolean isMainWineVersion(String wineVersion) {
+        // Older Winlator32 installations stored the upstream Wine 10.10 identifier.
+        return wineVersion == null ||
+                wineVersion.equals(MAIN_WINE_INFO.identifier()) ||
+                wineVersion.equals("wine-10.10-custom");
+    }''',
+    "Legacy main Wine identifier compatibility"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/core/DefaultVersion.java",
+    '    public static final String WINED3D = WineInfo.MAIN_WINE_VERSION;',
+    '    public static final String WINED3D = "10.10"; // Component package version remains independent of Wine32',
+    "Keep WineD3D component package version independent"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/container/ContainerManager.java",
+    '''    private boolean extractContainerPatternFile(String wineVersion, File containerDir) {
+        if (WineInfo.isMainWineVersion(wineVersion)) {
+            boolean result = TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context, "container_pattern.tzst", containerDir);
+
+            if (result) {
+                try {
+                    JSONObject commonDlls = new JSONObject(FileUtils.readString(context, "common_dlls.json"));
+                    copyCommonDlls("x86_64-windows", "system32", commonDlls, containerDir);
+                    copyCommonDlls("i386-windows", "syswow64", commonDlls, containerDir);
+                }
+                catch (JSONException e) {
+                    return false;
+                }
+            }
+
+            return result;
+        }
+        else {
+            File installedWineDir = RootFS.find(context).getInstalledWineDir();
+            WineInfo wineInfo = WineInfo.fromIdentifier(context, wineVersion);
+            File file = new File(installedWineDir, "container-pattern-"+wineInfo.fullVersion()+".tzst");
+            return TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, file, containerDir);
+        }
+    }''',
+    '''    private boolean extractContainerPatternFile(String wineVersion, File containerDir) {
+        if (WineInfo.isMainWineVersion(wineVersion)) {
+            // A 32-bit-only prefix must not reuse the upstream 64-bit system32/syswow64 template.
+            File prefixDir = new File(containerDir, ".wine");
+            File driveC = new File(prefixDir, "drive_c");
+            File system32 = new File(driveC, "windows/system32");
+            File users = new File(driveC, "users/xuser");
+            if (!system32.mkdirs() && !system32.isDirectory()) return false;
+            if (!users.mkdirs() && !users.isDirectory()) return false;
+            new File(driveC, "users/Public").mkdirs();
+            return true;
+        }
+        else {
+            File installedWineDir = RootFS.find(context).getInstalledWineDir();
+            WineInfo wineInfo = WineInfo.fromIdentifier(context, wineVersion);
+            File file = new File(installedWineDir, "container-pattern-"+wineInfo.fullVersion()+".tzst");
+            return TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, file, containerDir);
+        }
+    }''',
+    "Create clean Win32 prefix instead of using a WoW64 template"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/xenvironment/components/GuestProgramLauncherComponent.java",
+    '        envVars.put("PATH", rootDir+rootFS.getWinePath()+"/bin:"+rootDir+"/usr/local/bin:"+rootDir+"/usr/bin");',
+    '        envVars.put("PATH", rootDir+"/usr/local/bin:"+rootDir+"/usr/lib/wine:"+rootDir+rootFS.getWinePath()+"/bin:"+rootDir+"/usr/bin");',
+    "Wine32 executable search path"
+)
+replace_once(
+    app / "src/main/java/com/winlator/xenvironment/components/GuestProgramLauncherComponent.java",
+    '        envVars.put("BOX86_LD_LIBRARY_PATH", rootDir+"/usr/lib/box86-i386-linux-gnu:"+rootDir+"/usr/lib/i386-linux-gnu:"+rootDir+"/lib/i386-linux-gnu");',
+    '''        String wine32LibPath = rootDir+"/usr/lib/box86-i386-linux-gnu:"+rootDir+"/lib/i386-linux-gnu:"+rootDir+"/usr/lib/i386-linux-gnu:"+rootDir+"/usr/lib/i386-linux-gnu/wine/i386-unix";
+        envVars.put("BOX86_LD_LIBRARY_PATH", wine32LibPath);
+        envVars.put("LD_LIBRARY_PATH", wine32LibPath);
+        envVars.put("WINEARCH", "win32");
+        envVars.put("WINELOADER", rootDir+"/usr/lib/wine/wine");
+        envVars.put("WINESERVER", rootDir+"/usr/lib/wine/wineserver32");
+        envVars.put("WINEPREFIX", rootDir+RootFS.WINEPREFIX);''',
+    "Wine32 loader and i386 library environment"
+)
+replace_once(
+    app / "src/main/java/com/winlator/xenvironment/components/GuestProgramLauncherComponent.java",
+    '        String command = rootDir+"/usr/local/bin/box86 "+guestExecutable;',
+    '''        String wineCommand = guestExecutable;
+        if (wineCommand != null && (wineCommand.equals("wine") || wineCommand.startsWith("wine "))) {
+            wineCommand = rootDir+"/usr/lib/wine/wine"+wineCommand.substring(4);
+        }
+        String command = rootDir+"/usr/local/bin/box86 "+wineCommand;''',
+    "Launch the actual ELF32 Wine loader through Box86"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/core/ProcessHelper.java",
+    '        catch (Exception e) {}',
+    '        catch (Exception e) { e.printStackTrace(); }',
+    "Do not silently hide process startup failures"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/core/WineInstaller.java",
+    '''        final boolean is64Bit = (wineBin64.isFile() && ElfHelper.is64Bit(wineBin64)) || ElfHelper.is64Bit(wineBin);
+        if (!is64Bit) {
+            callback.call(null);
+            return;
+        }
+
+        RootFS rootFS = RootFS.find(context);
+        File rootDir = rootFS.getRootDir();
+        String wineBinPath = wineBin64.isFile() ? wineBin64.getPath() : wineBin.getPath();''',
+    '''        // ARM32 Android can only launch i386 Wine through Box86.
+        final boolean is64Bit = ElfHelper.is64Bit(wineBin);
+        if (is64Bit) {
+            callback.call(null);
+            return;
+        }
+
+        RootFS rootFS = RootFS.find(context);
+        File rootDir = rootFS.getRootDir();
+        String wineBinPath = wineBin.getPath();''',
+    "Allow imported 32-bit Wine and reject x86_64 Wine"
+)
+
+print("Winlator32 Wine32 source preparation complete.")
+PY
+

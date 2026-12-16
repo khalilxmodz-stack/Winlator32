@@ -44,11 +44,17 @@ docker run --rm --platform linux/386 \
 
 test -x "$STAGING_DIR/usr/lib/wine/wine"
 test -x "$STAGING_DIR/usr/lib/wine/wineserver32"
-test -e "$STAGING_DIR/lib/ld-linux.so.2"
+# The loader is often an absolute symlink; check its link and staged target separately.
+test -L "$STAGING_DIR/lib/ld-linux.so.2"
+find "$STAGING_DIR/lib/i386-linux-gnu" -maxdepth 1 -type f -name 'ld-*.so' -size +0c | grep -q . || {
+  echo "ERROR: i386 glibc dynamic loader target was not staged." >&2
+  find "$STAGING_DIR/lib" -maxdepth 3 -type f -o -type l >&2
+  exit 1
+}
 # Debian Bullseye's Wine 5.0.3 package uses a flat i386 Wine module directory.
-test -d "$STAGING_DIR/usr/lib/i386-linux-gnu/wine"
-test -s "$STAGING_DIR/usr/lib/i386-linux-gnu/wine/ntdll.dll.so"
-test -s "$STAGING_DIR/usr/lib/i386-linux-gnu/wine/fakedlls/ntdll.dll"
+test -d "$STAGING_DIR/usr/lib/i386-linux-gnu/wine" || { echo "ERROR: Wine i386 modules directory missing" >&2; exit 1; }
+test -s "$STAGING_DIR/usr/lib/i386-linux-gnu/wine/ntdll.dll.so" || { echo "ERROR: Wine i386 ntdll.dll.so missing" >&2; exit 1; }
+test -s "$STAGING_DIR/usr/lib/i386-linux-gnu/wine/fakedlls/ntdll.dll" || { echo "ERROR: Wine i386 fake ntdll.dll missing" >&2; exit 1; }
 tar --numeric-owner --owner=0 --group=0 -cf "$RAW_ARCHIVE" -C "$STAGING_DIR" .
 test -s "$RAW_ARCHIVE"
 zstd -q -T0 -19 -f "$RAW_ARCHIVE" -o "$COMPRESSED_ARCHIVE"

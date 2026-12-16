@@ -25,19 +25,33 @@ The project now builds and bundles Box86 as an Android ARM32 executable:
 - The launcher sets Box86 dynarec, logging, configuration, and x86 library search paths.
 - The Settings page's runtime version selector now selects the bundled Box86 component.
 
-This is a build-time integration and source-level launch-path change. The Box86 executable has not yet been run on the Infinix device, so actual execution and performance remain unverified.
+This is a build-time integration and source-level launch-path change. The Box86 executable still requires an on-device runtime test, so actual execution and performance remain unverified.
 
-## Still required for Windows programs
+## Wine32 and i386 RootFS overlay
 
-**The current APK is not yet an end-to-end Windows EXE runner.** Box86 emulates Linux x86 programs; it does not include Wine or the guest's x86 Linux libraries. Remaining work includes:
+The build now creates a separate Wine32 overlay from Debian Bullseye i386 packages:
 
-1. Add a 32-bit x86 Wine runtime compatible with Box86 and package its required x86 libraries.
-2. Ensure the ARM32 RootFS contains the ARM libraries Box86 needs to wrap, with correct library paths and Android shared-memory integration.
-3. Make the launcher choose a Wine x86 binary and configure Wine/Wineprefix for the Box86 path.
-4. Validate graphics, audio, input, filesystem, and process lifecycle on the actual phone.
-5. Test real 32-bit Windows programs and record compatibility/performance results.
+- Wine / wine32 / libwine version: 5.0.3-3.
+- The i386 package declares a minimum `libc6 >= 2.28`, compatible with the Ubuntu Focal RootFS baseline used by Winlator.
+- The overlay includes `/lib/ld-linux.so.2`, `/lib/i386-linux-gnu`, `/usr/lib/i386-linux-gnu`, `/usr/lib/wine/wine`, and `wineserver32`.
+- The APK installation path extracts this overlay after the upstream RootFS, and increments the RootFS/prefix migration version.
+- The launcher starts the ELF32 Wine loader through Box86, supplies the i386 library search path through `BOX86_LD_LIBRARY_PATH`, and creates `WINEARCH=win32` prefixes.
+- New main-Wine containers no longer reuse the upstream 64-bit WoW64 container template.
+- Existing Winlator32 containers using the old `wine-10.10-custom` main identifier are still recognized during migration.
 
-The current build verifies the Android APK ABI, the embedded Box86 archive, and the Box86 executable's ELF architecture. It does not claim that Wine or Windows EXE execution has passed.
+The 5.0.3 package is deliberately chosen for its i386/glibc baseline; it is not the newest Wine release. This overlay is a packaged integration, not proof that Wine has successfully started on the Android handset. It must still be exercised through Box86 on-device.
+
+## Remaining validation
+
+**Windows EXE and game compatibility are not yet confirmed.** Required handset tests:
+
+1. Confirm Box86 itself starts and can execute a small i386 Linux binary.
+2. Run the Wine32 loader with `--version`, then initialize a fresh Win32 prefix.
+3. Run a simple Windows GUI executable and verify X11 drawing, not just mouse movement.
+4. Test Red Alert and inspect Box86/Wine logs if the screen remains black.
+5. Validate audio, input, filesystem access and process shutdown.
+
+The APK verifier checks the Android ARM32 native libraries and embedded Box86 archive. A separate verifier checks that the Wine loader, wineserver and i386 `ntdll.so` are ELF32/i386. Neither verifier can emulate the target Infinix phone; device runtime and performance remain unverified.
 
 ## Build
 
@@ -48,6 +62,8 @@ git clone --recurse-submodules https://github.com/khalilxmodz-stack/Winlator32.g
 cd Winlator32
 tools/prepare-app-arm32.sh
 tools/build-box86-arm32.sh
+tools/build-wine32-rootfs.sh
+tools/verify-wine32-rootfs.sh
 cd app
 ./gradlew assembleDebug
 ```
@@ -58,7 +74,7 @@ The APK is written to:
 app/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-GitHub Actions runs the same Box86 and APK build on pushes to `main`, verifies the ARM32 native libraries and bundled Box86 assets, and publishes the debug APK as a workflow artifact.
+GitHub Actions builds Box86 and the Wine32 RootFS overlay, verifies both ELF architectures, builds the APK, checks the Wine32 archive embedded in the APK, and publishes the debug APK as a workflow artifact.
 
 ## Upstream and licenses
 

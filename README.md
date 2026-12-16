@@ -43,7 +43,7 @@ cd app
 
 The Box86 build script downloads a pinned upstream Box86 revision, cross-compiles it for `armeabi-v7a` with the Android NDK, checks the resulting ELF32/ARM binary, and creates the bundled component archive under `app/app/src/main/assets/box86/`.
 
-The Wine32 build script installs the pinned Debian Bullseye i386 Wine packages inside an isolated 32-bit container. It stages the i386 loader, Wine binaries, Wine modules and required i386 libraries into `app/app/src/main/assets/wine32/rootfs-i386.tzst`. The ARM32 app overlays this runtime onto the upstream Ubuntu Focal RootFS during installation. The verifier checks that the Wine loader, wineserver and Wine's i386 `ntdll.so` are ELF32/i386.
+The Wine32 build script installs the pinned Debian Bullseye i386 Wine packages inside an isolated 32-bit container. It stages the i386 loader, Wine binaries, Wine modules and required i386 libraries into `app/app/src/main/assets/wine32/rootfs-i386.tzst`. The ARM32 app overlays this runtime onto the upstream Ubuntu Focal RootFS during installation. The verifier checks that the Wine loader, wineserver, glibc i386 loader and Wine's `ntdll.dll.so` module are ELF32/i386.
 
 The debug APK is generated at `app/app/build/outputs/apk/debug/app-debug.apk`.
 

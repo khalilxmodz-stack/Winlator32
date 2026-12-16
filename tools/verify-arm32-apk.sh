@@ -18,14 +18,14 @@ import tarfile
 import tempfile
 
 apk = Path(sys.argv[1])
-source_root = Path(__file__).resolve().parents[1]
+source_root = Path.cwd().resolve()
 components_source = (source_root / "app/app/src/main/java/com/winlator/core/GeneralComponents.java")
 launcher_source = (source_root / "app/app/src/main/java/com/winlator/xenvironment/components/GuestProgramLauncherComponent.java")
 if not components_source.is_file() or not launcher_source.is_file():
     raise SystemExit("ERROR: ARM32 application overlay sources are missing; run tools/prepare-app-arm32.sh first")
 components_text = components_source.read_text(encoding="utf-8")
 launcher_text = launcher_source.read_text(encoding="utf-8")
-if 'case BOX86:\\n                    return "box86";' not in components_text:
+if 'case BOX86:\n                    return "box86";' not in components_text:
     raise SystemExit("ERROR: Box86 built-in asset folder is not mapped to assets/box86")
 if 'this == Type.BOX86' not in components_text:
     raise SystemExit("ERROR: Box86 is not registered as an installable/versioned component")

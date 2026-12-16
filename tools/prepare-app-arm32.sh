@@ -166,8 +166,301 @@ replace_graphics(
     "32-bit default container driver"
 )
 
+
+# Add Box86 as the native ARM32 x86 execution component.
+replace_once(
+    app / "src/main/java/com/winlator/core/GeneralComponents.java",
+    '''    public enum Type {
+        BOX64, TURNIP, DXVK, VKD3D, WINED3D, SOUNDFONT, ADRENOTOOLS_DRIVER;''',
+    '''    public enum Type {
+        BOX86, BOX64, TURNIP, DXVK, VKD3D, WINED3D, SOUNDFONT, ADRENOTOOLS_DRIVER;'''
+)
+replace_once(
+    app / "src/main/java/com/winlator/core/GeneralComponents.java",
+    '''            switch (this) {
+                case BOX64:
+                    return "Box64";''',
+    '''            switch (this) {
+                case BOX86:
+                    return "Box86";
+                case BOX64:
+                    return "Box64";'''
+)
+replace_once(
+    app / "src/main/java/com/winlator/core/GeneralComponents.java",
+    '''            switch (this) {
+                case BOX64:
+                    return "box64";''',
+    '''            switch (this) {
+                case BOX86:
+                    return "box86";
+                case BOX64:
+                    return "box64";'''
+)
+replace_once(
+    app / "src/main/java/com/winlator/core/GeneralComponents.java",
+    '''                     this == Type.VKD3D ||
+                     this == Type.BOX64) {''',
+    '''                     this == Type.VKD3D ||
+                     this == Type.BOX64 ||
+                     this == Type.BOX86) {'''
+)
+replace_once(
+    app / "src/main/java/com/winlator/core/GeneralComponents.java",
+    '''            return this == BOX64 || this == TURNIP || this == DXVK || this == VKD3D || this == WINED3D;''',
+    '''            return this == BOX86 || this == BOX64 || this == TURNIP || this == DXVK || this == VKD3D || this == WINED3D;'''
+)
+replace_once(
+    app / "src/main/java/com/winlator/core/GeneralComponents.java",
+    '''        switch (type) {
+            case BOX64:
+                items = new String[]{DefaultVersion.BOX64};''',
+    '''        switch (type) {
+            case BOX86:
+                items = new String[]{DefaultVersion.BOX86};
+                break;
+            case BOX64:
+                items = new String[]{DefaultVersion.BOX64};'''
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/core/DefaultVersion.java",
+    '''    public static final String BOX64 = "0.4.4";''',
+    '''    public static final String BOX86 = "0.3.9";
+    public static final String BOX64 = "0.4.4";'''
+)
+replace_once(
+    app / "src/main/java/com/winlator/core/DefaultVersion.java",
+    '''        switch (name.toUpperCase(Locale.ENGLISH)) {
+            case "BOX64": return BOX64;''',
+    '''        switch (name.toUpperCase(Locale.ENGLISH)) {
+            case "BOX86": return BOX86;
+            case "BOX64": return BOX64;'''
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/xenvironment/components/GuestProgramLauncherComponent.java",
+    '''            extractBox64File();
+            copyDefaultBox64RCFile();''',
+    '''            extractBox86File();
+            copyDefaultBox86RCFile();'''
+)
+replace_once(
+    app / "src/main/java/com/winlator/xenvironment/components/GuestProgramLauncherComponent.java",
+    '''        addBox64EnvVars(envVars);''',
+    '''        addBox86EnvVars(envVars);'''
+)
+replace_once(
+    app / "src/main/java/com/winlator/xenvironment/components/GuestProgramLauncherComponent.java",
+    '''        envVars.put("BOX64_LD_LIBRARY_PATH", rootDir+"/lib/x86_64-linux-gnu");''',
+    '''        envVars.put("BOX86_LD_LIBRARY_PATH", rootDir+"/usr/lib/box86-i386-linux-gnu:"+rootDir+"/lib/i386-linux-gnu");'''
+)
+replace_once(
+    app / "src/main/java/com/winlator/xenvironment/components/GuestProgramLauncherComponent.java",
+    '''        String command = rootDir+"/usr/local/bin/box64 "+guestExecutable;''',
+    '''        String command = rootDir+"/usr/local/bin/box86 "+guestExecutable;'''
+)
+replace_once(
+    app / "src/main/java/com/winlator/xenvironment/components/GuestProgramLauncherComponent.java",
+    '''private void extractBox64File() {
+        Context context = environment.getContext();
+        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
+        String box64Version = preferences.getString("box64_version", DefaultVersion.BOX64);
+        String currentBox64Version = preferences.getString("current_box64_version", "");
+
+        if (!box64Version.equals(currentBox64Version)) {
+            GeneralComponents.extractFile(GeneralComponents.Type.BOX64, context, box64Version, DefaultVersion.BOX64);
+            preferences.edit().putString("current_box64_version", box64Version).apply();
+        }
+    }''',
+    '''private void extractBox86File() {
+        Context context = environment.getContext();
+        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
+        String box86Version = preferences.getString("box86_version", DefaultVersion.BOX86);
+        String currentBox86Version = preferences.getString("current_box86_version", "");
+
+        if (!box86Version.equals(currentBox86Version)) {
+            GeneralComponents.extractFile(GeneralComponents.Type.BOX86, context, box86Version, DefaultVersion.BOX86);
+            preferences.edit().putString("current_box86_version", box86Version).apply();
+        }
+    }'''
+)
+replace_once(
+    app / "src/main/java/com/winlator/xenvironment/components/GuestProgramLauncherComponent.java",
+    '''private void copyDefaultBox64RCFile() {
+        Context context = environment.getContext();
+        RootFS rootFS = environment.getRootFS();
+        FileUtils.copy(context, "box64/default.box64rc", new File(rootFS.getRootDir(), "/etc/config.box64rc"));
+    }''',
+    '''private void copyDefaultBox86RCFile() {
+        Context context = environment.getContext();
+        RootFS rootFS = environment.getRootFS();
+        FileUtils.copy(context, "box86/default.box86rc", new File(rootFS.getRootDir(), "/etc/box86.box86rc"));
+    }'''
+)
+replace_once(
+    app / "src/main/java/com/winlator/xenvironment/components/GuestProgramLauncherComponent.java",
+    '''private void addBox64EnvVars(EnvVars envVars) {
+        Context context = environment.getContext();
+        RootFS rootFS = environment.getRootFS();
+        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
+        int box64Logs = preferences.getInt("box64_logs", 0);
+        boolean saveToFile = preferences.getBoolean("save_logs_to_file", false);
+
+        envVars.put("BOX64_NOBANNER", box64Logs >= 1 ? "0" : "1");
+        envVars.put("BOX64_DYNAREC", "1");
+        envVars.put("BOX64_DYNACACHE", "0");
+        envVars.put("BOX64_DYNAREC_NOHOSTEXT", "lrcpc2");
+
+        if (box64Logs >= 1) {
+            envVars.put("BOX64_LOG", "1");
+            envVars.put("BOX64_DYNAREC_MISSING", "1");
+
+            if (box64Logs == 2) {
+                envVars.put("BOX64_SHOWSEGV", "1");
+                envVars.put("BOX64_DLSYM_ERROR", "1");
+                envVars.put("BOX64_TRACE_FILE", "stderr");
+
+                if (saveToFile) {
+                    File parent = (new File(preferences.getString("log_file", LogView.getLogFile().getPath()))).getParentFile();
+                    if (parent != null && parent.isDirectory()) {
+                        File traceDir = new File(parent, "trace");
+                        if (!traceDir.isDirectory()) traceDir.mkdirs();
+                        FileUtils.clear(traceDir);
+
+                        envVars.put("BOX64_TRACE_FILE", traceDir+"/box64-%pid.txt");
+                    }
+                }
+            }
+        }
+
+        envVars.putAll(Box64PresetManager.getEnvVars(context, box64Preset));
+
+        File box64RCFile = new File(rootFS.getRootDir(), "/etc/config.box64rc");
+        envVars.put("BOX64_RCFILE", box64RCFile.getPath());
+    }''',
+    '''private void addBox86EnvVars(EnvVars envVars) {
+        Context context = environment.getContext();
+        RootFS rootFS = environment.getRootFS();
+        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
+        int box86Logs = preferences.getInt("box64_logs", 0);
+        boolean saveToFile = preferences.getBoolean("save_logs_to_file", false);
+
+        envVars.put("BOX86_NOBANNER", box86Logs >= 1 ? "0" : "1");
+        envVars.put("BOX86_DYNAREC", "1");
+
+        if (box86Logs >= 1) {
+            envVars.put("BOX86_LOG", "1");
+            envVars.put("BOX86_DYNAREC_MISSING", "1");
+
+            if (box86Logs == 2) {
+                envVars.put("BOX86_SHOWSEGV", "1");
+                envVars.put("BOX86_TRACE_FILE", "stderr");
+
+                if (saveToFile) {
+                    File parent = (new File(preferences.getString("log_file", LogView.getLogFile().getPath()))).getParentFile();
+                    if (parent != null && parent.isDirectory()) {
+                        File traceDir = new File(parent, "trace");
+                        if (!traceDir.isDirectory()) traceDir.mkdirs();
+                        FileUtils.clear(traceDir);
+                        envVars.put("BOX86_TRACE_FILE", traceDir+"/box86-%pid.txt");
+                    }
+                }
+            }
+        }
+
+        File box86RCFile = new File(rootFS.getRootDir(), "/etc/box86.box86rc");
+        envVars.put("BOX86_RCFILE", box86RCFile.getPath());
+    }'''
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/widget/FrameRating.java",
+    '''import com.winlator.box64.Box64Utils;
+''',
+    ''''''
+)
+replace_once(
+    app / "src/main/java/com/winlator/widget/FrameRating.java",
+    '''cpuInfo = "Box64 v"+ Box64Utils.extractBinVersion(cpuPanel.getContext());''',
+    '''cpuInfo = "Box86 ARM32";'''
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/SettingsFragment.java",
+    '''        final Spinner sBox64Version = view.findViewById(R.id.SBox64Version);
+        String box64Version = preferences.getString("box64_version", null);
+        GeneralComponents.initViews(GeneralComponents.Type.BOX64, view.findViewById(R.id.Box64Toolbox), sBox64Version, box64Version, DefaultVersion.BOX64);''',
+    '''        final Spinner sBox86Version = view.findViewById(R.id.SBox86Version);
+        String box86Version = preferences.getString("box86_version", null);
+        GeneralComponents.initViews(GeneralComponents.Type.BOX86, view.findViewById(R.id.Box86Toolbox), sBox86Version, box86Version, DefaultVersion.BOX86);'''
+)
+replace_once(
+    app / "src/main/java/com/winlator/SettingsFragment.java",
+    '''            editor.putString("box64_version", StringUtils.parseIdentifier(sBox64Version.getSelectedItem()));''',
+    '''            editor.putString("box86_version", StringUtils.parseIdentifier(sBox86Version.getSelectedItem()));'''
+)
+replace_once(
+    app / "src/main/java/com/winlator/SettingsFragment.java",
+    '''        editor.putString("box64_version", DefaultVersion.BOX64);
+        editor.remove("current_box64_version");''',
+    '''        editor.putString("box86_version", DefaultVersion.BOX86);
+        editor.remove("current_box86_version");'''
+)
+
+replace_once(
+    app / "src/main/res/layout/settings_fragment.xml",
+    '''android:text="@string/box64_version"''',
+    '''android:text="@string/box86_version"'''
+)
+replace_once(
+    app / "src/main/res/layout/settings_fragment.xml",
+    '''android:id="@+id/SBox64Version"''',
+    '''android:id="@+id/SBox86Version"'''
+)
+replace_once(
+    app / "src/main/res/layout/settings_fragment.xml",
+    '''android:id="@+id/Box64Toolbox"''',
+    '''android:id="@+id/Box86Toolbox"'''
+)
+replace_once(
+    app / "src/main/res/layout/settings_fragment.xml",
+    '''android:text="@string/box64_preset"''',
+    '''android:text="@string/box64_preset"
+                        android:visibility="gone"'''
+)
+replace_once(
+    app / "src/main/res/layout/settings_fragment.xml",
+    '''                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <Spinner
+                            style="@style/ComboBox"
+                            android:id="@+id/SBox64Preset"''',
+    '''                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:visibility="gone">
+
+                        <Spinner
+                            style="@style/ComboBox"
+                            android:id="@+id/SBox64Preset"'''
+)
+replace_once(
+    app / "src/main/res/values/strings.xml",
+    '''    <string name="box64" translatable="false">Box64</string>''',
+    '''    <string name="box86" translatable="false">Box86</string>
+    <string name="box86_version">Box86 Version</string>
+    <string name="box64" translatable="false">Box64</string>'''
+)
+replace_once(
+    app / "src/main/res/layout/settings_fragment.xml",
+    '''android:text="@string/box64"''',
+    '''android:text="@string/box86"'''
+)
+
 graphics.write_text(g, encoding="utf-8")
-print("Patched: src/main/java/com/winlator/container/GraphicsDrivers.java")
+print("Patched: src/main/java/com/winlator/container/GraphicsDrivers.java and Box86 runtime integration")
+
 PY
 
 echo "Winlator32 ARM32 source preparation complete."

@@ -22,10 +22,16 @@ apk = Path(sys.argv[1])
 source_root = Path(sys.argv[2]).resolve()
 components_source = (source_root / "app/app/src/main/java/com/winlator/core/GeneralComponents.java")
 launcher_source = (source_root / "app/app/src/main/java/com/winlator/xenvironment/components/GuestProgramLauncherComponent.java")
-if not components_source.is_file() or not launcher_source.is_file():
-    raise SystemExit("ERROR: ARM32 application overlay sources are missing; run tools/prepare-app-arm32.sh first")
+rootfs_installer_source = (source_root / "app/app/src/main/java/com/winlator/xenvironment/RootFSInstaller.java")
+wine_info_source = (source_root / "app/app/src/main/java/com/winlator/core/WineInfo.java")
+container_manager_source = (source_root / "app/app/src/main/java/com/winlator/container/ContainerManager.java")
+if not all(path.is_file() for path in (components_source, launcher_source, rootfs_installer_source, wine_info_source, container_manager_source)):
+    raise SystemExit("ERROR: ARM32/Wine32 application overlay sources are missing; run tools/prepare-app-arm32.sh first")
 components_text = components_source.read_text(encoding="utf-8")
 launcher_text = launcher_source.read_text(encoding="utf-8")
+rootfs_installer_text = rootfs_installer_source.read_text(encoding="utf-8")
+wine_info_text = wine_info_source.read_text(encoding="utf-8")
+container_manager_text = container_manager_source.read_text(encoding="utf-8")
 asset_folder = components_text.split("private String assetFolder()", 1)[1].split("private File getSource", 1)[0]
 install_mode = components_text.split("private InstallMode getInstallMode()", 1)[1].split("private boolean isVersioned()", 1)[0]
 versioned = components_text.split("private boolean isVersioned()", 1)[1].split("}", 1)[0]
@@ -35,6 +41,14 @@ if 'this == Type.BOX86' not in install_mode or 'this == BOX86' not in versioned:
     raise SystemExit("ERROR: Box86 is not fully registered as a built-in/versioned component")
 if 'BOX86_LD_LIBRARY_PATH' not in launcher_text or '/usr/local/bin/box86 ' not in launcher_text:
     raise SystemExit("ERROR: guest launcher is not configured to execute through Box86")
+if 'WINEARCH' not in launcher_text or 'WINELOADER' not in launcher_text or '/usr/lib/wine/wine' not in launcher_text:
+    raise SystemExit("ERROR: guest launcher is not configured for the bundled 32-bit Wine loader")
+if 'wine32/rootfs-i386.tzst' not in rootfs_installer_text or 'LATEST_VERSION = 25' not in rootfs_installer_text:
+    raise SystemExit("ERROR: RootFS installer does not extract the Wine32 overlay/version")
+if 'MAIN_WINE_VERSION = "5.0.3"' not in wine_info_text:
+    raise SystemExit("ERROR: main Wine version is not set to the bundled i386 runtime")
+if '32-bit-only prefix' not in container_manager_text:
+    raise SystemExit("ERROR: container creation still uses the upstream WoW64 prefix template")
 required = {
     "lib/armeabi-v7a/libwinlator.so",
     "lib/armeabi-v7a/libvirglrenderer.so",

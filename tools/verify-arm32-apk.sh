@@ -19,7 +19,7 @@ import tarfile
 import tempfile
 
 apk = Path(sys.argv[1])
-source_root = Path.cwd().resolve()
+source_root = Path(sys.argv[2]).resolve()
 components_source = (source_root / "app/app/src/main/java/com/winlator/core/GeneralComponents.java")
 launcher_source = (source_root / "app/app/src/main/java/com/winlator/xenvironment/components/GuestProgramLauncherComponent.java")
 if not components_source.is_file() or not launcher_source.is_file():

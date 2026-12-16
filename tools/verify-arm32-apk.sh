@@ -10,8 +10,12 @@ fi
 python3 - "$APK" <<'PY'
 from pathlib import Path
 from zipfile import ZipFile
+import io
 import struct
+import subprocess
 import sys
+import tarfile
+import tempfile
 
 apk = Path(sys.argv[1])
 required = {
@@ -20,34 +24,57 @@ required = {
     "lib/armeabi-v7a/libgladiorenderer.so",
     "lib/armeabi-v7a/libmidihandler.so",
 }
-required_assets = {
-    "assets/box86/box86-0.3.9.tzst",
-    "assets/box86/default.box86rc",
-}
+box86_archive_name = "assets/box86/box86-0.3.9.tzst"
+box86_rc_name = "assets/box86/default.box86rc"
+
+def verify_arm_elf(data: bytes, label: str, *, executable: bool = False) -> None:
+    if len(data) < 20 or data[:4] != bytes((0x7f, 0x45, 0x4c, 0x46)):
+        raise SystemExit(f"ERROR: {label} is not a valid ELF file")
+    elf_class, elf_data = data[4], data[5]
+    endian = "<" if elf_data == 1 else ">"
+    machine = struct.unpack_from(endian + "H", data, 18)[0]
+    if elf_class != 1 or machine != 40:
+        raise SystemExit(f"ERROR: {label} is not ELF32/ARM (class={elf_class}, machine={machine})")
+    if executable and data[16:18] not in (b"\x02\x00", b"\x03\x00"):
+        raise SystemExit(f"ERROR: {label} is not an ELF executable")
+    print(f"OK: {label} is ELF32/ARM")
 
 with ZipFile(apk) as archive:
     names = set(archive.namelist())
     missing = sorted(required - names)
-    missing_assets = sorted(required_assets - names)
-    arm64 = sorted(name for name in names if name.startswith("lib/arm64-v8a/"))
     if missing:
         raise SystemExit("ERROR: missing ARM32 native libraries:\\n  " + "\\n  ".join(missing))
-    if missing_assets:
-        raise SystemExit("ERROR: missing Box86 runtime assets:\\n  " + "\\n  ".join(missing_assets))
-    print("OK: Box86 ARM32 runtime package is embedded in the APK")
+    if box86_archive_name not in names or box86_rc_name not in names:
+        raise SystemExit("ERROR: Box86 component archive/config is missing from APK")
+    arm64 = sorted(name for name in names if name.startswith("lib/arm64-v8a/"))
     if arm64:
         raise SystemExit("ERROR: ARM64 libraries unexpectedly packaged:\\n  " + "\\n  ".join(arm64))
 
     for name in sorted(required):
-        data = archive.read(name)
-        if len(data) < 20 or data[:4] != bytes((0x7f, 0x45, 0x4c, 0x46)):
-            raise SystemExit(f"ERROR: {name} is not a valid ELF shared library")
-        elf_class, elf_data = data[4], data[5]
-        endian = "<" if elf_data == 1 else ">"
-        machine = struct.unpack_from(endian + "H", data, 18)[0]
-        if elf_class != 1 or machine != 40:
-            raise SystemExit(f"ERROR: {name} is not ELF32/ARM (class={elf_class}, machine={machine})")
-        print(f"OK: {name} is ELF32/ARM")
+        verify_arm_elf(archive.read(name), name)
 
-print(f"PASS: {apk} contains the expected armeabi-v7a native libraries only.")
+    box86_compressed = archive.read(box86_archive_name)
+    if not archive.read(box86_rc_name).startswith(b"#"):
+        raise SystemExit("ERROR: Box86 default configuration is empty or malformed")
+
+with tempfile.TemporaryDirectory(prefix="winlator32-box86-verify-") as temp_dir:
+    temp = Path(temp_dir)
+    compressed = temp / "box86.tzst"
+    raw_tar = temp / "box86.tar"
+    compressed.write_bytes(box86_compressed)
+    subprocess.run(["zstd", "-d", "-q", "-f", str(compressed), "-o", str(raw_tar)], check=True)
+
+    with tarfile.open(raw_tar, "r:") as package:
+        members = {member.name.lstrip("./"): member for member in package.getmembers()}
+        binary_member = members.get("usr/local/bin/box86")
+        rc_member = members.get("etc/box86.box86rc")
+        manifest_member = members.get("box86-manifest.json")
+        if binary_member is None or rc_member is None or manifest_member is None:
+            raise SystemExit("ERROR: Box86 archive is missing executable, config, or install manifest")
+        binary_file = package.extractfile(binary_member)
+        if binary_file is None:
+            raise SystemExit("ERROR: could not read Box86 executable from archive")
+        verify_arm_elf(binary_file.read(), "Box86 runtime", executable=True)
+
+print(f"PASS: {apk} contains ARM32 Winlator libraries and a verified Box86 ELF32/ARM runtime.")
 PY

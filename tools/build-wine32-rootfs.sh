@@ -35,7 +35,7 @@ docker run --rm --platform linux/386 \
     ln -sf /usr/lib/wine/wine /stage/root/usr/local/bin/wine
     ln -sf /usr/lib/wine/wineserver32 /stage/root/usr/local/bin/wineserver
     ln -sf /usr/lib/wine/wineserver32 /stage/root/usr/lib/wine/wineserver
-    dpkg-query -W -f="${Package}=${Version}\n" wine wine32 libwine fonts-wine \
+    dpkg-query -W -f="\${Package}=\${Version}\n" wine wine32 libwine fonts-wine \
       > /stage/root/wine32-packages.txt
     printf "Wine32 build root: Debian Bullseye i386\n" >> /stage/root/wine32-packages.txt
     apt-get clean

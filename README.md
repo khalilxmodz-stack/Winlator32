@@ -4,7 +4,7 @@
 
 The target is Android API 31+ and its `armeabi-v7a` userspace, including ARMv8-capable CPUs that ship a 32-bit Android runtime. The first target device is the Infinix Smart 9.
 
-> **Development status:** Box86 is now built for Android ARMv7 and bundled as a runtime component in the APK. The Android launcher has been switched from Box64 to Box86. This is an integration milestone, not yet a complete Windows compatibility release: a matching 32-bit x86 Wine runtime and its x86 Linux dependencies still need to be added and tested.
+> **Development status:** Box86 0.3.9 is built for Android ARMv7. CI now builds a separate Debian Bullseye i386 Wine 5.0.3 runtime overlay (including its i386 Linux libraries and loader), packages it in the APK, and configures clean Win32 prefixes. This is a runtime-integration milestone; Windows game execution and graphics compatibility still require testing on the target handset.
 
 ## Port status
 
@@ -18,8 +18,11 @@ The target is Android API 31+ and its `armeabi-v7a` userspace, including ARMv8-c
 | Vortek / Adreno tools | Excluded from ARM32 build; current upstream implementation is ARM64-only |
 | MIDI / FluidSynth | Temporarily disabled with a JNI shim until ARM32 dependencies are built |
 | Box64 | Not used by the 32-bit Android launcher |
-| 32-bit x86 Wine | Not included yet |
-| Windows EXE execution | Not ready for end-to-end testing |
+| 32-bit x86 Wine | Debian Bullseye Wine 5.0.3 i386 overlay built and packaged by CI |
+| i386 Linux runtime | Includes the i386 loader and Wine dependency libraries in the RootFS overlay |
+| Win32 Wine prefixes | Launcher sets WINEARCH=win32 and avoids reusing the upstream WoW64 prefix template |
+| Windows EXE execution | Not yet validated on the target phone |
+| Red Alert graphics | Black-screen report remains under investigation; input cursor alone does not prove rendering works |
 
 Box86 is an ARM32 Android executable that emulates 32-bit x86 Linux userspace programs. It is not itself Wine and does not provide the x86 Linux runtime libraries required by Wine. See [docs/ARM32-PORT.md](docs/ARM32-PORT.md).
 
@@ -32,11 +35,15 @@ git clone --recurse-submodules https://github.com/khalilxmodz-stack/Winlator32.g
 cd Winlator32
 tools/prepare-app-arm32.sh
 tools/build-box86-arm32.sh
+tools/build-wine32-rootfs.sh
+tools/verify-wine32-rootfs.sh
 cd app
 ./gradlew assembleDebug
 ```
 
 The Box86 build script downloads a pinned upstream Box86 revision, cross-compiles it for `armeabi-v7a` with the Android NDK, checks the resulting ELF32/ARM binary, and creates the bundled component archive under `app/app/src/main/assets/box86/`.
+
+The Wine32 build script installs the pinned Debian Bullseye i386 Wine packages inside an isolated 32-bit container. It stages the i386 loader, Wine binaries, Wine modules and required i386 libraries into `app/app/src/main/assets/wine32/rootfs-i386.tzst`. The ARM32 app overlays this runtime onto the upstream Ubuntu Focal RootFS during installation. The verifier checks that the Wine loader, wineserver and Wine's i386 `ntdll.so` are ELF32/i386.
 
 The debug APK is generated at `app/app/build/outputs/apk/debug/app-debug.apk`.
 

@@ -214,7 +214,7 @@ replace_once(
 replace_once(
     app / "src/main/java/com/winlator/core/GeneralComponents.java",
     '''            if (this == Type.SOUNDFONT || this == ADRENOTOOLS_DRIVER) {''',
-    '''            if (this == Type.SOUNDFONT || this == ADRENOTOOLS_DRIVER || this == Type.BOX86) {'''
+    '''            if (this == Type.SOUNDFONT || this == ADRENOTOOLS_DRIVER) {'''
 )
 replace_once(
     app / "src/main/java/com/winlator/core/GeneralComponents.java",

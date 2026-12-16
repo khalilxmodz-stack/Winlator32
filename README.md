@@ -2,7 +2,7 @@
 
 **Experimental ARM32 port of [Winlator](https://github.com/brunodev85/winlator) for 32-bit Android devices.**
 
-The target is Android's `armeabi-v7a` userspace, including ARMv8-capable CPUs that ship a 32-bit Android runtime. The first target device is the Infinix Smart 9.
+The target is Android API 31+ and its `armeabi-v7a` userspace, including ARMv8-capable CPUs that ship a 32-bit Android runtime. The first target device is the Infinix Smart 9.
 
 > **Development status:** Box86 is now built for Android ARMv7 and bundled as a runtime component in the APK. The Android launcher has been switched from Box64 to Box86. This is an integration milestone, not yet a complete Windows compatibility release: a matching 32-bit x86 Wine runtime and its x86 Linux dependencies still need to be added and tested.
 

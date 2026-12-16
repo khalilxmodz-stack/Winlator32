@@ -61,6 +61,12 @@ replace_once(
     ''
 )
 replace_once(
+    app / "build.gradle",
+    '''        minSdkVersion 26''',
+    '''        minSdkVersion 31'''
+)
+
+replace_once(
     app / "src/main/cpp/CMakeLists.txt",
     '''cmake_minimum_required(VERSION 3.22.1)
 

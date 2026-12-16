@@ -5,6 +5,7 @@
 Winlator32 is an experimental port of Winlator for devices whose Android userspace is 32-bit ARM:
 
 - Android application ABI: `armeabi-v7a`
+- Minimum Android API: 31, matching the Box86 executable's Android NDK target.
 - Android runtime: `zygote32`
 - The target test device reports `armv8l` from `uname -m`; Android exposes only 32-bit app ABIs.
 - Initial target: Infinix Smart 9.
@@ -16,7 +17,7 @@ A 64-bit-capable CPU does not make a 32-bit Android userspace load 64-bit applic
 The project now builds and bundles Box86 as an Android ARM32 executable:
 
 - Source: `ptitSeb/box86`, pinned to commit `bb716a2a6576cc06da811bf55e31e2f6f03b7596` (Box86 0.3.9).
-- Target: Android NDK `armeabi-v7a`, API 26.
+- Target: Android NDK `armeabi-v7a`, API 31.
 - Build options: Android platform support and ARM dynarec enabled.
 - The build script checks that the output is ELF32 with ARM machine type before packaging.
 - The APK includes `assets/box86/box86-0.3.9.tzst` and the default Box86 configuration.

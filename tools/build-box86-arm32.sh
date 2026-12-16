@@ -53,7 +53,7 @@ PY
 cmake -S "$SOURCE_DIR" -B "$BUILD_DIR" \
   -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
   -DANDROID_ABI=armeabi-v7a \
-  -DANDROID_PLATFORM=android-26 \
+  -DANDROID_PLATFORM=android-31 \
   -DANDROID_ARM_NEON=TRUE \
   -DANDROID=ON \
   -DARM_DYNAREC=ON \

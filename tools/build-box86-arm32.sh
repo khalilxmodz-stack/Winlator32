@@ -98,6 +98,28 @@ for library in libgcc_s.so.1 libpng12.so.0 libstdc++.so.5 libstdc++.so.6 libunwi
   fi
 done
 
+python3 - "$STAGING_DIR" "$BOX86_VERSION" <<'PY'
+from pathlib import Path
+import json
+import sys
+
+staging = Path(sys.argv[1])
+version = sys.argv[2]
+files = []
+for path in sorted(staging.rglob("*")):
+    if path.is_file():
+        relative = path.relative_to(staging).as_posix()
+        files.append({"source": relative, "target": "/" + relative})
+
+manifest = {
+    "type": "BOX86",
+    "versionName": version,
+    "files": files,
+}
+(staging / "box86-manifest.json").write_text(json.dumps(manifest, indent=2) + "\\n", encoding="utf-8")
+print(f"Created Box86 install manifest with {len(files)} files")
+PY
+
 tar --zstd -cf "$ASSET_DIR/box86-$BOX86_VERSION.tzst" -C "$STAGING_DIR" .
 install -m 0644 "$SOURCE_DIR/system/box86.box86rc" "$ASSET_DIR/default.box86rc"
 

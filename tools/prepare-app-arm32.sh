@@ -67,6 +67,17 @@ replace_once(
 )
 
 replace_once(
+    app / "build.gradle",
+    '''    defaultConfig {''',
+    '''    // Wine32 RootFS archives are already zstd-compressed; do not deflate them again.
+    androidResources {
+        noCompress += ['tzst']
+    }
+
+    defaultConfig {'''
+)
+
+replace_once(
     app / "src/main/cpp/CMakeLists.txt",
     '''cmake_minimum_required(VERSION 3.22.1)
 
@@ -675,6 +686,18 @@ replace_once(
         String wineBinPath = wineBin.getPath();''',
     "Allow imported 32-bit Wine and reject x86_64 Wine"
 )
+
+# Give the large Android asset-processing task enough heap.
+gradle_properties = app.parent / "gradle.properties"
+gradle_text = gradle_properties.read_text(encoding="utf-8") if gradle_properties.exists() else ""
+memory_setting = "org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+if "org.gradle.jvmargs=" in gradle_text:
+    import re
+    gradle_text = re.sub(r"(?m)^org\\.gradle\\.jvmargs=.*$", memory_setting, gradle_text)
+else:
+    gradle_text = gradle_text.rstrip() + "\\n" + memory_setting + "\\n"
+gradle_properties.write_text(gradle_text, encoding="utf-8")
+print("Configured 4 GiB Gradle heap and disabled redundant .tzst asset compression.")
 
 print("Winlator32 Wine32 source preparation complete.")
 PY

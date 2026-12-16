@@ -207,6 +207,11 @@ replace_once(
 )
 replace_once(
     app / "src/main/java/com/winlator/core/GeneralComponents.java",
+    '''            if (this == Type.SOUNDFONT || this == ADRENOTOOLS_DRIVER) {''',
+    '''            if (this == Type.SOUNDFONT || this == ADRENOTOOLS_DRIVER || this == Type.BOX86) {'''
+)
+replace_once(
+    app / "src/main/java/com/winlator/core/GeneralComponents.java",
     '''            return this == BOX64 || this == TURNIP || this == DXVK || this == VKD3D || this == WINED3D;''',
     '''            return this == BOX86 || this == BOX64 || this == TURNIP || this == DXVK || this == VKD3D || this == WINED3D;'''
 )

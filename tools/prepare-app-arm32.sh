@@ -2,17 +2,18 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_DIR="$ROOT_DIR/app"
+APP_REPO_DIR="$ROOT_DIR/app"
+APP_MODULE_DIR="$APP_REPO_DIR/app"
 
-if [[ ! -f "$APP_DIR/build.gradle" || ! -f "$APP_DIR/src/main/cpp/CMakeLists.txt" ]]; then
+if [[ ! -f "$APP_REPO_DIR/gradlew" || ! -f "$APP_MODULE_DIR/build.gradle" || ! -f "$APP_MODULE_DIR/src/main/cpp/CMakeLists.txt" ]]; then
   echo "ERROR: app submodule is missing. Run: git submodule update --init --recursive" >&2
   exit 1
 fi
 
-mkdir -p "$APP_DIR/src/main/cpp/midihandler"
-cp "$ROOT_DIR/patches/arm32/midihandler_stub.c" "$APP_DIR/src/main/cpp/midihandler/midihandler_stub.c"
+mkdir -p "$APP_MODULE_DIR/src/main/cpp/midihandler"
+cp "$ROOT_DIR/patches/arm32/midihandler_stub.c" "$APP_MODULE_DIR/src/main/cpp/midihandler/midihandler_stub.c"
 
-python3 - "$APP_DIR" <<'PY'
+python3 - "$APP_MODULE_DIR" <<'PY'
 from pathlib import Path
 import sys
 

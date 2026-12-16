@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+WORK_DIR="${RUNNER_TEMP:-$ROOT_DIR/.build}/wine32-rootfs"
+STAGING_DIR="$WORK_DIR/root"
+ASSET_DIR="$ROOT_DIR/app/app/src/main/assets/wine32"
+RAW_ARCHIVE="$WORK_DIR/wine32-rootfs.tar"
+COMPRESSED_ARCHIVE="$ASSET_DIR/rootfs-i386.tzst"
+
+rm -rf "$WORK_DIR"
+mkdir -p "$STAGING_DIR" "$ASSET_DIR"
+command -v docker >/dev/null 2>&1 || { echo "ERROR: Docker is required." >&2; exit 1; }
+command -v zstd >/dev/null 2>&1 || { echo "ERROR: zstd is required." >&2; exit 1; }
+
+docker run --rm --platform linux/386 \
+  -v "$STAGING_DIR:/stage/root" \
+  i386/debian:bullseye-slim \
+  /bin/sh -euxc '
+    printf "%s\n" \
+      "deb [check-valid-until=no] http://archive.debian.org/debian bullseye main contrib non-free" \
+      > /etc/apt/sources.list
+    apt-get -o Acquire::Check-Valid-Until=false update
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      wine wine32 libwine fonts-wine
+    mkdir -p /stage/root/lib /stage/root/usr/lib /stage/root/usr/local/bin /stage/root/usr/share
+    cp -a /lib/ld-linux.so.2 /stage/root/lib/
+    cp -a /lib/i386-linux-gnu /stage/root/lib/
+    cp -a /usr/lib/i386-linux-gnu /stage/root/usr/lib/
+    cp -a /usr/lib/wine /stage/root/usr/lib/
+    if [ -d /usr/share/wine ]; then cp -a /usr/share/wine /stage/root/usr/share/; fi
+    if [ -d /usr/share/fonts/truetype/wine ]; then
+      mkdir -p /stage/root/usr/share/fonts/truetype
+      cp -a /usr/share/fonts/truetype/wine /stage/root/usr/share/fonts/truetype/
+    fi
+    ln -sf /usr/lib/wine/wine /stage/root/usr/local/bin/wine
+    ln -sf /usr/lib/wine/wineserver32 /stage/root/usr/local/bin/wineserver
+    ln -sf /usr/lib/wine/wineserver32 /stage/root/usr/lib/wine/wineserver
+    dpkg-query -W -f="${Package}=${Version}\n" wine wine32 libwine fonts-wine \
+      > /stage/root/wine32-packages.txt
+    printf "Wine32 build root: Debian Bullseye i386\n" >> /stage/root/wine32-packages.txt
+    apt-get clean
+    rm -rf /var/lib/apt/lists/*
+  '
+
+test -x "$STAGING_DIR/usr/lib/wine/wine"
+test -x "$STAGING_DIR/usr/lib/wine/wineserver32"
+test -e "$STAGING_DIR/lib/ld-linux.so.2"
+test -d "$STAGING_DIR/usr/lib/i386-linux-gnu/wine/i386-unix"
+test -d "$STAGING_DIR/usr/lib/i386-linux-gnu/wine/i386-windows"
+tar --numeric-owner --owner=0 --group=0 -cf "$RAW_ARCHIVE" -C "$STAGING_DIR" .
+test -s "$RAW_ARCHIVE"
+zstd -q -T0 -19 -f "$RAW_ARCHIVE" -o "$COMPRESSED_ARCHIVE"
+zstd -q -t "$COMPRESSED_ARCHIVE"
+echo "Created Wine 32-bit runtime overlay:"
+du -h "$COMPRESSED_ARCHIVE"
+cat "$STAGING_DIR/wine32-packages.txt"

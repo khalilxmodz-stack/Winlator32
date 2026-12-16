@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-APK="${1:-app/app/build/outputs/apk/debug/app-debug.apk}"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+APK="${1:-$ROOT_DIR/app/app/build/outputs/apk/debug/app-debug.apk}"
 if [[ ! -f "$APK" ]]; then
   echo "ERROR: APK not found: $APK" >&2
   exit 1
 fi
 
-python3 - "$APK" <<'PY'
+python3 - "$APK" "$ROOT_DIR" <<'PY'
 from pathlib import Path
 from zipfile import ZipFile
 import io
@@ -25,10 +26,13 @@ if not components_source.is_file() or not launcher_source.is_file():
     raise SystemExit("ERROR: ARM32 application overlay sources are missing; run tools/prepare-app-arm32.sh first")
 components_text = components_source.read_text(encoding="utf-8")
 launcher_text = launcher_source.read_text(encoding="utf-8")
-if 'case BOX86:\n                    return "box86";' not in components_text:
+asset_folder = components_text.split("private String assetFolder()", 1)[1].split("private File getSource", 1)[0]
+install_mode = components_text.split("private InstallMode getInstallMode()", 1)[1].split("private boolean isVersioned()", 1)[0]
+versioned = components_text.split("private boolean isVersioned()", 1)[1].split("}", 1)[0]
+if 'case BOX86:' not in asset_folder or 'return "box86";' not in asset_folder:
     raise SystemExit("ERROR: Box86 built-in asset folder is not mapped to assets/box86")
-if 'this == Type.BOX86' not in components_text:
-    raise SystemExit("ERROR: Box86 is not registered as an installable/versioned component")
+if 'this == Type.BOX86' not in install_mode or 'this == BOX86' not in versioned:
+    raise SystemExit("ERROR: Box86 is not fully registered as a built-in/versioned component")
 if 'BOX86_LD_LIBRARY_PATH' not in launcher_text or '/usr/local/bin/box86 ' not in launcher_text:
     raise SystemExit("ERROR: guest launcher is not configured to execute through Box86")
 required = {

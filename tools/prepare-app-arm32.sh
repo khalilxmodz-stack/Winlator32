@@ -213,8 +213,20 @@ replace_once(
 )
 replace_once(
     app / "src/main/java/com/winlator/core/GeneralComponents.java",
-    '''            if (this == Type.SOUNDFONT || this == ADRENOTOOLS_DRIVER) {''',
-    '''            if (this == Type.SOUNDFONT || this == ADRENOTOOLS_DRIVER) {'''
+    '''            switch (this) {
+                case BOX64:
+                    return "box64";''',
+    '''            switch (this) {
+                case BOX86:
+                    return "box86";
+                case BOX64:
+                    return "box64";'''
+)
+replace_once(
+    app / "src/main/java/com/winlator/core/GeneralComponents.java",
+    '''                     this == Type.BOX64) {''',
+    '''                     this == Type.BOX64 ||
+                     this == Type.BOX86) {'''
 )
 replace_once(
     app / "src/main/java/com/winlator/core/GeneralComponents.java",

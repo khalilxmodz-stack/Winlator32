@@ -45,8 +45,10 @@ docker run --rm --platform linux/386 \
 test -x "$STAGING_DIR/usr/lib/wine/wine"
 test -x "$STAGING_DIR/usr/lib/wine/wineserver32"
 test -e "$STAGING_DIR/lib/ld-linux.so.2"
-test -d "$STAGING_DIR/usr/lib/i386-linux-gnu/wine/i386-unix"
-test -d "$STAGING_DIR/usr/lib/i386-linux-gnu/wine/i386-windows"
+# Debian Bullseye's Wine 5.0.3 package uses a flat i386 Wine module directory.
+test -d "$STAGING_DIR/usr/lib/i386-linux-gnu/wine"
+test -s "$STAGING_DIR/usr/lib/i386-linux-gnu/wine/ntdll.dll.so"
+test -s "$STAGING_DIR/usr/lib/i386-linux-gnu/wine/fakedlls/ntdll.dll"
 tar --numeric-owner --owner=0 --group=0 -cf "$RAW_ARCHIVE" -C "$STAGING_DIR" .
 test -s "$RAW_ARCHIVE"
 zstd -q -T0 -19 -f "$RAW_ARCHIVE" -o "$COMPRESSED_ARCHIVE"

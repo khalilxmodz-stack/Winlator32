@@ -20,13 +20,21 @@ required = {
     "lib/armeabi-v7a/libgladiorenderer.so",
     "lib/armeabi-v7a/libmidihandler.so",
 }
+required_assets = {
+    "assets/box86/box86-0.3.9.tzst",
+    "assets/box86/default.box86rc",
+}
 
 with ZipFile(apk) as archive:
     names = set(archive.namelist())
     missing = sorted(required - names)
+    missing_assets = sorted(required_assets - names)
     arm64 = sorted(name for name in names if name.startswith("lib/arm64-v8a/"))
     if missing:
         raise SystemExit("ERROR: missing ARM32 native libraries:\\n  " + "\\n  ".join(missing))
+    if missing_assets:
+        raise SystemExit("ERROR: missing Box86 runtime assets:\\n  " + "\\n  ".join(missing_assets))
+    print("OK: Box86 ARM32 runtime package is embedded in the APK")
     if arm64:
         raise SystemExit("ERROR: ARM64 libraries unexpectedly packaged:\\n  " + "\\n  ".join(arm64))
 

@@ -35,6 +35,8 @@ jobs:
 
       - name: Install Android build components
         run: |
+          sudo apt-get update
+          sudo apt-get install -y zstd
           set +o pipefail
           yes | sdkmanager --licenses >/dev/null
           set -o pipefail
@@ -53,6 +55,11 @@ jobs:
           chmod +x tools/prepare-app-arm32.sh
           tools/prepare-app-arm32.sh
           chmod +x app/gradlew
+
+      - name: Build and package Box86 for Android ARMv7
+        run: |
+          chmod +x tools/build-box86-arm32.sh
+          tools/build-box86-arm32.sh
 
       - name: Build APK
         working-directory: app

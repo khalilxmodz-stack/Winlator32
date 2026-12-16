@@ -20,8 +20,11 @@ app = Path(sys.argv[1])
 
 def replace_once(path: Path, old: str, new: str) -> None:
     source = path.read_text(encoding="utf-8")
-    if new in source:
+    if new and new in source:
         print(f"Already patched: {path.relative_to(app)}")
+        return
+    if not new and old not in source:
+        print(f"Already removed: {path.relative_to(app)}")
         return
     count = source.count(old)
     if count != 1:

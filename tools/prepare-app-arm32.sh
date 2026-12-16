@@ -457,12 +457,6 @@ replace_once(
     <string name="box86_version">Box86 Version</string>
     <string name="box64" translatable="false">Box64</string>'''
 )
-replace_once(
-    app / "src/main/res/layout/settings_fragment.xml",
-    '''android:text="@string/box64"''',
-    '''android:text="@string/box86"'''
-)
-
 graphics.write_text(g, encoding="utf-8")
 print("Patched: src/main/java/com/winlator/container/GraphicsDrivers.java and Box86 runtime integration")
 

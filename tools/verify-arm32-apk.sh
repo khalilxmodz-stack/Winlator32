@@ -20,8 +20,8 @@ import tempfile
 
 apk = Path(sys.argv[1])
 source_root = Path(sys.argv[2]).resolve()
-components_source = (source_root / "app/src/main/java/com/winlator/core/GeneralComponents.java")
-launcher_source = (source_root / "app/src/main/java/com/winlator/xenvironment/components/GuestProgramLauncherComponent.java")
+components_source = (source_root / "app/app/src/main/java/com/winlator/core/GeneralComponents.java")
+launcher_source = (source_root / "app/app/src/main/java/com/winlator/xenvironment/components/GuestProgramLauncherComponent.java")
 if not components_source.is_file() or not launcher_source.is_file():
     raise SystemExit("ERROR: ARM32 application overlay sources are missing; run tools/prepare-app-arm32.sh first")
 components_text = components_source.read_text(encoding="utf-8")

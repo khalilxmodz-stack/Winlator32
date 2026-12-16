@@ -441,6 +441,12 @@ replace_once(
 )
 replace_once(
     app / "src/main/res/layout/settings_fragment.xml",
+    '''                        android:id="@+id/Box86Toolbox">''',
+    '''                        android:id="@+id/Box86Toolbox"
+                        android:visibility="gone">'''
+)
+replace_once(
+    app / "src/main/res/layout/settings_fragment.xml",
     '''android:text="@string/box64_preset"''',
     '''android:text="@string/box64_preset"
                         android:visibility="gone"'''

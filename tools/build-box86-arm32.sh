@@ -26,17 +26,24 @@ git -C "$SOURCE_DIR" checkout --detach FETCH_HEAD
 
 python3 - "$SOURCE_DIR/src/box86version.h" "$BOX86_VERSION" <<'PY'
 from pathlib import Path
-import re
 import sys
 
-header = Path(sys.argv[1]).read_text(encoding="utf-8")
+header_path = Path(sys.argv[1])
+header = header_path.read_text(encoding="utf-8")
 expected = sys.argv[2]
+definitions = {}
+for line in header.splitlines():
+    fields = line.strip().split()
+    if len(fields) >= 3 and fields[0] == "#define" and fields[1].startswith("BOX86_"):
+        definitions[fields[1]] = fields[2]
+
 parts = {}
 for name in ("MAJOR", "MINOR", "REVISION"):
-    match = re.search(r"#define\s+BOX86_" + name + r"\s+(\d+)", header)
-    if not match:
-        raise SystemExit(f"Missing BOX86_{name} in source version header")
-    parts[name] = match.group(1)
+    value = definitions.get("BOX86_" + name)
+    if value is None or not value.isdigit():
+        raise SystemExit(f"Missing or invalid BOX86_{name} in {header_path}")
+    parts[name] = value
+
 actual = ".".join((parts["MAJOR"], parts["MINOR"], parts["REVISION"]))
 if actual != expected:
     raise SystemExit(f"Pinned Box86 source version mismatch: expected {expected}, got {actual}")

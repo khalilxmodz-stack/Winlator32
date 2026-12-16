@@ -33,7 +33,7 @@ The build now creates a separate Wine32 overlay from Debian Bullseye i386 packag
 
 - Wine / wine32 / libwine version: 5.0.3-3.
 - The i386 package declares a minimum `libc6 >= 2.28`, compatible with the Ubuntu Focal RootFS baseline used by Winlator.
-- The overlay includes `/lib/ld-linux.so.2`, `/lib/i386-linux-gnu`, `/usr/lib/i386-linux-gnu`, `/usr/lib/wine/wine`, and `wineserver32`.
+- The overlay includes `/lib/ld-linux.so.2` plus its i386 glibc target, `/lib/i386-linux-gnu`, `/usr/lib/i386-linux-gnu/wine` (including `ntdll.dll.so` and `fakedlls`), `/usr/lib/wine/wine`, and `wineserver32`.
 - The APK installation path extracts this overlay after the upstream RootFS, and increments the RootFS/prefix migration version.
 - The launcher starts the ELF32 Wine loader through Box86, supplies the i386 library search path through `BOX86_LD_LIBRARY_PATH`, and creates `WINEARCH=win32` prefixes.
 - New main-Wine containers no longer reuse the upstream 64-bit WoW64 container template.
@@ -51,7 +51,7 @@ The 5.0.3 package is deliberately chosen for its i386/glibc baseline; it is not 
 4. Test Red Alert and inspect Box86/Wine logs if the screen remains black.
 5. Validate audio, input, filesystem access and process shutdown.
 
-The APK verifier checks the Android ARM32 native libraries and embedded Box86 archive. A separate verifier checks that the Wine loader, wineserver and i386 `ntdll.so` are ELF32/i386. Neither verifier can emulate the target Infinix phone; device runtime and performance remain unverified.
+The APK verifier checks the Android ARM32 native libraries and embedded Box86 archive. A separate verifier checks that the Wine loader, wineserver, i386 glibc loader, and Wine's `ntdll.dll.so` module are ELF32/i386. Neither verifier can emulate the target Infinix phone; device runtime and performance remain unverified.
 
 ## Build
 

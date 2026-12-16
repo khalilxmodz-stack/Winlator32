@@ -213,23 +213,6 @@ replace_once(
 )
 replace_once(
     app / "src/main/java/com/winlator/core/GeneralComponents.java",
-    '''            switch (this) {
-                case BOX64:
-                    return "box64";''',
-    '''            switch (this) {
-                case BOX86:
-                    return "box86";
-                case BOX64:
-                    return "box64";'''
-)
-replace_once(
-    app / "src/main/java/com/winlator/core/GeneralComponents.java",
-    '''                     this == Type.BOX64) {''',
-    '''                     this == Type.BOX64 ||
-                     this == Type.BOX86) {'''
-)
-replace_once(
-    app / "src/main/java/com/winlator/core/GeneralComponents.java",
     '''            return this == BOX64 || this == TURNIP || this == DXVK || this == VKD3D || this == WINED3D;''',
     '''            return this == BOX86 || this == BOX64 || this == TURNIP || this == DXVK || this == VKD3D || this == WINED3D;'''
 )

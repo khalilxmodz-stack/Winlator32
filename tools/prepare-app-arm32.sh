@@ -628,7 +628,6 @@ replace_once(
     '        envVars.put("BOX86_LD_LIBRARY_PATH", rootDir+"/usr/lib/box86-i386-linux-gnu:"+rootDir+"/usr/lib/i386-linux-gnu:"+rootDir+"/lib/i386-linux-gnu");',
     '''        String wine32LibPath = rootDir+"/usr/lib/box86-i386-linux-gnu:"+rootDir+"/lib/i386-linux-gnu:"+rootDir+"/usr/lib/i386-linux-gnu:"+rootDir+"/usr/lib/i386-linux-gnu/wine/i386-unix";
         envVars.put("BOX86_LD_LIBRARY_PATH", wine32LibPath);
-        envVars.put("LD_LIBRARY_PATH", wine32LibPath);
         envVars.put("WINEARCH", "win32");
         envVars.put("WINELOADER", rootDir+"/usr/lib/wine/wine");
         envVars.put("WINESERVER", rootDir+"/usr/lib/wine/wineserver32");

@@ -469,6 +469,11 @@ replace_once(
     <string name="box86_version">Box86 Version</string>
     <string name="box64" translatable="false">Box64</string>'''
 )
+replace_once(
+    app / "src/main/res/values/strings.xml",
+    '''    <string name="box64_logs">Box64 Logs</string>''',
+    '''    <string name="box64_logs">Box86 Logs</string>'''
+)
 graphics.write_text(g, encoding="utf-8")
 print("Patched: src/main/java/com/winlator/container/GraphicsDrivers.java and Box86 runtime integration")
 

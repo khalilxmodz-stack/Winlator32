@@ -38,11 +38,15 @@ with tempfile.TemporaryDirectory(prefix="winlator32-wine32-") as tmp:
             item = tar.extractfile(members[name])
             if item is None: raise SystemExit(f"ERROR: cannot read {name}")
             verify_elf(item.read(64), name, 3)
-        ntdll = [name for name in members if name.endswith("/wine/i386-unix/ntdll.so")]
-        if not ntdll: raise SystemExit("ERROR: Wine32 i386 ntdll.so is missing")
-        item = tar.extractfile(members[ntdll[0]])
-        if item is None: raise SystemExit("ERROR: cannot read Wine32 ntdll.so")
-        verify_elf(item.read(64), ntdll[0], 3)
+        ntdll_name = "usr/lib/i386-linux-gnu/wine/ntdll.dll.so"
+        fake_ntdll_name = "usr/lib/i386-linux-gnu/wine/fakedlls/ntdll.dll"
+        if ntdll_name not in members:
+            raise SystemExit("ERROR: Wine32 i386 ntdll.dll.so is missing")
+        if fake_ntdll_name not in members:
+            raise SystemExit("ERROR: Wine32 i386 fake ntdll.dll is missing")
+        item = tar.extractfile(members[ntdll_name])
+        if item is None: raise SystemExit("ERROR: cannot read Wine32 ntdll.dll.so")
+        verify_elf(item.read(64), ntdll_name, 3)
         if "wine32-packages.txt" not in members:
             raise SystemExit("ERROR: Wine32 package manifest is missing")
 print(f"PASS: Wine32 x86 runtime and i386 RootFS libraries verified: {archive}")

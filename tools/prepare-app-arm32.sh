@@ -370,6 +370,8 @@ replace_once(
 
         envVars.put("BOX86_NOBANNER", box86Logs >= 1 ? "0" : "1");
         envVars.put("BOX86_DYNAREC", "1");
+        // Surface Wine loader / DirectDraw warnings in the existing debug log when enabled.
+        envVars.put("WINEDEBUG", box86Logs >= 1 ? "+err,+warn" : "-all");
 
         if (box86Logs >= 1) {
             envVars.put("BOX86_LOG", "1");

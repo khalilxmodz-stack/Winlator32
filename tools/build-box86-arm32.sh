@@ -130,8 +130,11 @@ PY
 tar --zstd -cf "$ASSET_DIR/box86-$BOX86_VERSION.tzst" -C "$STAGING_DIR" .
 install -m 0644 "$SOURCE_DIR/system/box86.box86rc" "$ASSET_DIR/default.box86rc"
 
-tar --zstd -tf "$ASSET_DIR/box86-$BOX86_VERSION.tzst" | grep -q 'usr/local/bin/box86'
-tar --zstd -tf "$ASSET_DIR/box86-$BOX86_VERSION.tzst" | grep -q 'etc/box86.box86rc'
+ARCHIVE_LIST="$WORK_DIR/box86-archive-files.txt"
+tar --zstd -tf "$ASSET_DIR/box86-$BOX86_VERSION.tzst" > "$ARCHIVE_LIST"
+grep -q 'usr/local/bin/box86' "$ARCHIVE_LIST"
+grep -q 'etc/box86.box86rc' "$ARCHIVE_LIST"
+grep -q 'box86-manifest.json' "$ARCHIVE_LIST"
 
 echo "Packaged Box86 $BOX86_VERSION into app assets:"
 ls -lh "$ASSET_DIR/box86-$BOX86_VERSION.tzst" "$ASSET_DIR/default.box86rc"

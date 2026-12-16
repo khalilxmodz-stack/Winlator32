@@ -34,7 +34,16 @@ with tempfile.TemporaryDirectory(prefix="winlator32-wine32-") as tmp:
         missing = [name for name in required if name not in members]
         if missing:
             raise SystemExit("ERROR: Wine32 archive is missing: " + ", ".join(missing))
-        for name in ("usr/lib/wine/wine", "usr/lib/wine/wineserver32"):
+        loader_link = members["lib/ld-linux.so.2"]
+        if not loader_link.issym():
+            raise SystemExit("ERROR: lib/ld-linux.so.2 must be the packaged i386 loader symlink")
+        loader_candidates = [
+            name for name in members
+            if name.startswith("lib/i386-linux-gnu/ld-") and name.endswith(".so")
+        ]
+        if not loader_candidates:
+            raise SystemExit("ERROR: the i386 glibc dynamic loader target is missing")
+        for name in ("usr/lib/wine/wine", "usr/lib/wine/wineserver32", loader_candidates[0]):
             item = tar.extractfile(members[name])
             if item is None: raise SystemExit(f"ERROR: cannot read {name}")
             verify_elf(item.read(64), name, 3)

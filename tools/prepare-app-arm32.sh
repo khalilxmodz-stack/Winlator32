@@ -631,16 +631,6 @@ replace_once(
 )
 
 replace_once(
-    app / "src/main/java/com/winlator/core/ProcessHelper.java",
-    '''        catch (Exception e) {}''',
-    '''        catch (Exception e) {
-            android.util.Log.e("Winlator32", "Failed to start guest command: "+command, e);
-            if (terminationCallback != null) terminationCallback.call(127);
-        }''',
-    "Report process creation failures and complete the termination callback"
-)
-
-replace_once(
     app / "src/main/java/com/winlator/xenvironment/components/GuestProgramLauncherComponent.java",
     '''            extractBox86File();
             copyDefaultBox86RCFile();
@@ -1021,8 +1011,11 @@ replace_once(
 replace_once(
     app / "src/main/java/com/winlator/core/ProcessHelper.java",
     '        catch (Exception e) {}',
-    '        catch (Exception e) { e.printStackTrace(); }',
-    "Do not silently hide process startup failures"
+    '''        catch (Exception e) {
+            android.util.Log.e("Winlator32", "Failed to start guest command: "+command, e);
+            if (terminationCallback != null) terminationCallback.call(127);
+        }''',
+    "Report process creation failures and complete the termination callback"
 )
 
 replace_once(

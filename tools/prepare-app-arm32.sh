@@ -1124,3 +1124,59 @@ print("Configured 4 GiB Gradle heap and disabled redundant .tzst asset compressi
 print("Winlator32 Wine32 source preparation complete.")
 PY
 
+# ARM32 low-memory runtime tuning and automatic Red Alert DirectDraw compatibility.
+python3 - "$APP_MODULE_DIR" <<'PY'
+from pathlib import Path
+import sys
+
+app = Path(sys.argv[1])
+
+def replace_once(path: Path, old: str, new: str, label: str) -> None:
+    source = path.read_text(encoding="utf-8")
+    if new in source:
+        print(f"Already patched: {label}")
+        return
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(f"Refusing ARM32 compatibility patch ({label}): expected exactly one match, found {count}")
+    path.write_text(source.replace(old, new, 1), encoding="utf-8")
+    print(f"Patched: {label}")
+
+replace_once(
+    app / "src/main/java/com/winlator/xenvironment/components/GuestProgramLauncherComponent.java",
+    '        envVars.put("BOX86_DYNAREC", "1");',
+    '''        envVars.put("BOX86_DYNAREC", "1");
+        // Prefer smaller translation blocks on low-memory ARM32 devices.
+        envVars.put("BOX86_DYNAREC_BIGBLOCK", "0");
+        // Box86 must be able to locate Wine and wineserver when Wine spawns child processes.
+        envVars.put("BOX86_PATH", rootFS.getRootDir()+"/usr/lib/wine:"+rootFS.getRootDir()+"/usr/local/bin:"+rootFS.getRootDir()+"/usr/bin");''',
+    "Conservative Box86 dynarec and child executable search path"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/container/Container.java",
+    '    public static final String DEFAULT_ENV_VARS = "ZINK_DESCRIPTORS=lazy ZINK_DEBUG=compact MESA_SHADER_CACHE_DISABLE=false MESA_SHADER_CACHE_MAX_SIZE=512MB mesa_glthread=true WINEESYNC=1 TU_DEBUG=noconform";',
+    '    public static final String DEFAULT_ENV_VARS = "ZINK_DESCRIPTORS=lazy ZINK_DEBUG=compact MESA_SHADER_CACHE_DISABLE=false MESA_SHADER_CACHE_MAX_SIZE=128MB mesa_glthread=true WINEESYNC=1 TU_DEBUG=noconform";',
+    "Reduce the default Mesa shader cache from 512 MiB to 128 MiB"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/XServerDisplayActivity.java",
+    '''        String ddrawWrapper = dxwrapperConfig[0].get("ddrawWrapper", DXWrappers.WINED3D);''',
+    '''        String commandLine = getWineStartCommand().toLowerCase(java.util.Locale.ENGLISH).replace('\\\\', '/');
+        boolean isRedAlert = commandLine.contains("ra95.exe") ||
+                commandLine.contains("ra95-spawn.exe") ||
+                commandLine.contains("redalert.exe") ||
+                commandLine.contains("red alert.exe") ||
+                commandLine.contains("ra1.exe");
+        String ddrawWrapper = dxwrapperConfig[0].get("ddrawWrapper", DXWrappers.WINED3D);
+        if (!android.os.Process.is64Bit() && isRedAlert) {
+            // CnC-DDraw is a better compatibility path for classic Command & Conquer DirectDraw games.
+            ddrawWrapper = DXWrappers.CNC_DDRAW;
+            envVars.put("MESA_EXTENSION_MAX_YEAR", "2003");
+        }''',
+    "Auto-select CnC-DDraw for known Red Alert executables"
+)
+
+print("Winlator32 ARM32 runtime tuning complete.")
+PY

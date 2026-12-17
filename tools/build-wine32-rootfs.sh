@@ -22,6 +22,20 @@ docker run --rm --platform linux/386 \
     apt-get -o Acquire::Check-Valid-Until=false update
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       wine wine32 libwine fonts-wine
+
+    # Exercise Wine and the 32-bit wineserver in the same i386 userspace before packaging.
+    export WINEARCH=win32
+    export WINEPREFIX=/tmp/winlator32-wine-smoke
+    export WINEDEBUG=-all
+    export WINEDLLOVERRIDES=mscoree,mshtml=d
+    rm -rf "$WINEPREFIX"
+    wine --version
+    wineserver -p
+    wineboot -u
+    test -s "$WINEPREFIX/system.reg"
+    test -s "$WINEPREFIX/user.reg"
+    wineserver -k
+    echo "PASS: i386 Wine, wineserver, and Win32 prefix initialization"
     mkdir -p /stage/root/lib /stage/root/usr/lib /stage/root/usr/local/bin /stage/root/usr/share
     cp -a /lib/ld-linux.so.2 /stage/root/lib/
     cp -a /lib/i386-linux-gnu /stage/root/lib/

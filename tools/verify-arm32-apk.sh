@@ -74,6 +74,9 @@ required = {
     "lib/armeabi-v7a/libvirglrenderer.so",
     "lib/armeabi-v7a/libgladiorenderer.so",
     "lib/armeabi-v7a/libmidihandler.so",
+    "assets/graphics_driver/gladio-1.2.tzst",
+    "assets/graphics_driver/virgl-23.1.9.tzst",
+    "assets/dxwrapper/cnc-ddraw-6.6/ddraw.tzst",
 }
 box86_archive_name = "assets/box86/box86-0.3.9.tzst"
 box86_rc_name = "assets/box86/default.box86rc"
@@ -105,6 +108,14 @@ with ZipFile(apk) as archive:
         verify_arm_elf(archive.read(name), name)
 
     box86_compressed = archive.read(box86_archive_name)
+    graphics_archives = {
+        name: archive.read(name)
+        for name in (
+            "assets/graphics_driver/gladio-1.2.tzst",
+            "assets/graphics_driver/virgl-23.1.9.tzst",
+            "assets/dxwrapper/cnc-ddraw-6.6/ddraw.tzst",
+        )
+    }
     if not archive.read(box86_rc_name).startswith(b"#"):
         raise SystemExit("ERROR: Box86 default configuration is empty or malformed")
 
@@ -127,5 +138,24 @@ with tempfile.TemporaryDirectory(prefix="winlator32-box86-verify-") as temp_dir:
             raise SystemExit("ERROR: could not read Box86 executable from archive")
         verify_arm_elf(binary_file.read(), "Box86 runtime", executable=True)
 
-print(f"PASS: {apk} contains ARM32 Winlator libraries and a verified Box86 ELF32/ARM runtime.")
+    for index, (asset_name, compressed_data) in enumerate(graphics_archives.items()):
+        compressed_asset = temp / f"graphics-{index}.tzst"
+        raw_asset = temp / f"graphics-{index}.tar"
+        compressed_asset.write_bytes(compressed_data)
+        subprocess.run(["zstd", "-q", "-t", str(compressed_asset)], check=True)
+        subprocess.run(["zstd", "-q", "-d", "-f", str(compressed_asset), "-o", str(raw_asset)], check=True)
+        with tarfile.open(raw_asset, "r:") as asset_tar:
+            members = [member for member in asset_tar.getmembers() if member.isfile()]
+            if not members:
+                raise SystemExit(f"ERROR: {asset_name} contains no files")
+            if asset_name.endswith("/ddraw.tzst"):
+                ddraw_dlls = [member for member in members if member.name.lower().endswith("ddraw.dll")]
+                if not ddraw_dlls:
+                    raise SystemExit("ERROR: CnC-DDraw archive has no ddraw.dll")
+                dll_file = asset_tar.extractfile(ddraw_dlls[0])
+                if dll_file is None or not dll_file.read(2) == b"MZ":
+                    raise SystemExit("ERROR: CnC-DDraw ddraw.dll is not a valid Windows PE file")
+        print(f"OK: packaged graphics/game asset verified: {asset_name}")
+
+print(f"PASS: {apk} contains ARM32 Winlator, Box86, Gladio, VirGL, and CnC-DDraw assets.")
 PY

@@ -583,11 +583,12 @@ replace_once(
 )
 
 replace_once(
-    app / "src/main/java/com/winlator/core/DefaultVersion.java",
-    '    public static final String WINED3D = WineInfo.MAIN_WINE_VERSION;',
-    '    public static final String WINED3D = "10.10"; // Component package version remains independent of Wine32',
-    "Keep WineD3D component package version independent"
+    app / "src/main/java/com/winlator/container/Container.java",
+    '    public static final String DEFAULT_WINCOMPONENTS = "direct3d=1,directsound=1,directmusic=1,directshow=0,directplay=0,xaudio=1,vcrun2005=0,vcrun2010=1,wmdecoder=1";',
+    '    public static final String DEFAULT_WINCOMPONENTS = "direct3d=0,directsound=0,directmusic=0,directshow=0,directplay=0,xaudio=0,vcrun2005=0,vcrun2010=0,wmdecoder=0";',
+    "Start ARM32 containers with Wine built-ins instead of optional native DLL overrides"
 )
+
 
 replace_once(
     app / "src/main/java/com/winlator/container/ContainerManager.java",
@@ -695,7 +696,10 @@ replace_once(
     '''            this.graphicsDriver = GraphicsDrivers.parseIdentifiers(graphicsDriver);
             this.graphicsDriverConfig = GraphicsDrivers.parseConfigs(graphicsDriver, graphicsDriverConfig);
             this.dxwrapper = DXWrappers.parseIdentifier(dxwrapper);''',
-    '''            if (!android.os.Process.is64Bit()) dxwrapper = DXWrappers.WINED3D;
+    '''            if (!android.os.Process.is64Bit()) {
+                dxwrapper = DXWrappers.WINED3D;
+                wincomponents = Container.FALLBACK_WINCOMPONENTS;
+            }
             this.graphicsDriver = GraphicsDrivers.parseIdentifiers(graphicsDriver);
             this.graphicsDriverConfig = GraphicsDrivers.parseConfigs(graphicsDriver, graphicsDriverConfig);
             this.dxwrapper = DXWrappers.parseIdentifier(dxwrapper);''',

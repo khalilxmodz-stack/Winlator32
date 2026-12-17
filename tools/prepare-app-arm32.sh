@@ -714,6 +714,14 @@ replace_once(
 )
 
 replace_once(
+    app / "src/main/java/com/winlator/container/DXWrapperPicker.java",
+    '''        selectedDXWrapper = DXWrappers.parseIdentifier(selectedDXWrapper);''',
+    '''        selectedDXWrapper = DXWrappers.parseIdentifier(selectedDXWrapper);
+        if (!android.os.Process.is64Bit()) selectedDXWrapper = DXWrappers.WINED3D;''',
+    "Display WineD3D as the selected ARM32 Direct3D backend"
+)
+
+replace_once(
     app / "src/main/java/com/winlator/XServerDisplayActivity.java",
     '        VKD3DConfigDialog.setEnvVars(dxwrapperConfig[1], envVars);',
     '        if (android.os.Process.is64Bit()) VKD3DConfigDialog.setEnvVars(dxwrapperConfig[1], envVars);',

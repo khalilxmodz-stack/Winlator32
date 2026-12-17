@@ -49,6 +49,16 @@ if 'BOX86_LD_LIBRARY_PATH' not in launcher_text or '/usr/local/bin/box86 ' not i
     raise SystemExit("ERROR: guest launcher is not configured to execute through Box86")
 if 'WINEARCH' not in launcher_text or 'WINELOADER' not in launcher_text or '/usr/lib/wine/wine' not in launcher_text:
     raise SystemExit("ERROR: guest launcher is not configured for the bundled 32-bit Wine loader")
+if 'BOX86_PATH' not in launcher_text or 'BOX86_DYNAREC_BIGBLOCK", "0"' not in launcher_text:
+    raise SystemExit("ERROR: Box86 child-program lookup or low-memory dynarec tuning is missing")
+if 'MESA_SHADER_CACHE_MAX_SIZE=128MB' not in container_text:
+    raise SystemExit("ERROR: ARM32 default Mesa shader cache has not been reduced")
+if '"512MB".equals(envVars.get("MESA_SHADER_CACHE_MAX_SIZE"))' not in display_text:
+    raise SystemExit("ERROR: existing ARM32 containers are not migrated from the old Mesa cache default")
+if 'ddrawWrapper = DXWrappers.CNC_DDRAW' not in display_text or 'commandLine.contains("ra95.exe")' not in display_text:
+    raise SystemExit("ERROR: Red Alert does not select the CnC-DDraw compatibility wrapper")
+if 'renderer=opengl' not in display_text:
+    raise SystemExit("ERROR: Red Alert CnC-DDraw profile does not prefer the OpenGL renderer")
 if 'wine32/rootfs-i386.tzst' not in rootfs_installer_text or 'LATEST_VERSION = 26' not in rootfs_installer_text:
     raise SystemExit("ERROR: RootFS installer does not extract the Wine32 overlay/version")
 if 'MAIN_WINE_VERSION = "5.0.3"' not in wine_info_text:

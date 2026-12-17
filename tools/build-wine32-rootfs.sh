@@ -29,7 +29,9 @@ docker run --rm --platform linux/386 \
     export WINEDEBUG=-all
     export WINEDLLOVERRIDES=mscoree,mshtml=d
     rm -rf "$WINEPREFIX"
+    mkdir -p "$WINEPREFIX"
     wine --version
+    wineserver -v
     wineserver -p
     wineboot -u
     test -s "$WINEPREFIX/system.reg"

@@ -1180,3 +1180,59 @@ replace_once(
 
 print("Winlator32 ARM32 runtime tuning complete.")
 PY
+
+# Upgrade saved ARM32 defaults and pin Red Alert to the OpenGL renderer in CnC-DDraw.
+python3 - "$APP_MODULE_DIR" <<'PY'
+from pathlib import Path
+import sys
+
+app = Path(sys.argv[1])
+
+def replace_once(path: Path, old: str, new: str, label: str) -> None:
+    source = path.read_text(encoding="utf-8")
+    if new in source:
+        print(f"Already patched: {label}")
+        return
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(f"Refusing ARM32 compatibility patch ({label}): expected exactly one match, found {count}")
+    path.write_text(source.replace(old, new, 1), encoding="utf-8")
+    print(f"Patched: {label}")
+
+replace_once(
+    app / "src/main/java/com/winlator/XServerDisplayActivity.java",
+    '''            envVars.putAll(container.getEnvVars());
+            if (shortcut != null) envVars.putAll(shortcut.getExtra("envVars"));''',
+    '''            envVars.putAll(container.getEnvVars());
+            // Migrate only the old default; preserve any explicit per-container/per-game cache choice.
+            if (!android.os.Process.is64Bit() && "512MB".equals(envVars.get("MESA_SHADER_CACHE_MAX_SIZE"))) {
+                envVars.put("MESA_SHADER_CACHE_MAX_SIZE", "128MB");
+            }
+            if (shortcut != null) envVars.putAll(shortcut.getExtra("envVars"));''',
+    "Migrate existing ARM32 containers from the old 512 MiB default Mesa cache"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/XServerDisplayActivity.java",
+    '''                if (!configFile.isFile()) FileUtils.copy(this, assetDir+"/ddraw.ini", configFile);''',
+    '''                if (!configFile.isFile()) FileUtils.copy(this, assetDir+"/ddraw.ini", configFile);
+                if (isRedAlert && configFile.isFile()) {
+                    String configText = FileUtils.readString(configFile);
+                    String openGLConfigText = configText.replace("renderer=auto", "renderer=opengl");
+                    if (!openGLConfigText.equals(configText)) FileUtils.writeString(configFile, openGLConfigText);
+                }''',
+    "Force the OpenGL backend in CnC-DDraw for classic Red Alert"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/XServerDisplayActivity.java",
+    '''                commandLine.contains("ra95-spawn.exe") ||
+                commandLine.contains("redalert.exe") ||''',
+    '''                commandLine.contains("ra95-spawn.exe") ||
+                commandLine.contains("ra95p.exe") ||
+                commandLine.contains("redalert.exe") ||''',
+    "Recognize the RA95p Red Alert executable"
+)
+
+print("Winlator32 Red Alert and saved-container tuning complete.")
+PY

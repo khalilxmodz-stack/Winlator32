@@ -620,14 +620,79 @@ replace_once(
 
 replace_once(
     app / "src/main/java/com/winlator/core/ProcessHelper.java",
+    '            ProcessBuilder processBuilder = (new ProcessBuilder(splitCommand(command))).directory(workingDir);',
+    '''            ArrayList<Integer> childPidsBefore = listChildPids();
+            ProcessBuilder processBuilder = (new ProcessBuilder(splitCommand(command))).directory(workingDir);''',
+    "Snapshot app child processes before launching the Box86 process"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/core/ProcessHelper.java",
     '''            Field pidField = process.getClass().getDeclaredField("pid");
             pidField.setAccessible(true);
             pid = pidField.getInt(process);
             pidField.setAccessible(false);''',
-    '''            // Process.pid() is supported by the app's Android 12+ minimum API.
-            // Avoid hidden-field reflection, which can fail on newer Android runtimes.
-            pid = (int)process.pid();''',
-    "Use the public process ID API instead of hidden-field reflection"
+    '''            try {
+                Field pidField = process.getClass().getDeclaredField("pid");
+                pidField.setAccessible(true);
+                pid = pidField.getInt(process);
+                pidField.setAccessible(false);
+            }
+            catch (Exception reflectionError) {
+                // Some Android runtimes restrict access to ProcessImpl.pid.
+                // Fall back to the app's /proc task children list.
+                pid = findNewChildPid(childPidsBefore);
+                if (pid <= 0) throw reflectionError;
+            }''',
+    "Use reflection with a /proc fallback to obtain the child process PID"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/core/ProcessHelper.java",
+    '''    private static void createDebugThread(final InputStream inputStream) {''',
+    '''    private static ArrayList<Integer> listChildPids() {
+        ArrayList<Integer> result = new ArrayList<>();
+        File taskRoot = new File("/proc/"+Process.myPid()+"/task");
+        File[] tasks = taskRoot.listFiles();
+        if (tasks == null) return result;
+
+        for (File task : tasks) {
+            File childrenFile = new File(task, "children");
+            try (BufferedReader reader = new BufferedReader(new FileReader(childrenFile))) {
+                String line = reader.readLine();
+                if (line == null || line.isEmpty()) continue;
+                for (String value : line.trim().split("\\\\s+")) {
+                    try {
+                        int childPid = Integer.parseInt(value);
+                        if (!result.contains(childPid)) result.add(childPid);
+                    }
+                    catch (NumberFormatException ignored) {}
+                }
+            }
+            catch (IOException ignored) {}
+        }
+        return result;
+    }
+
+    private static int findNewChildPid(ArrayList<Integer> previousChildren) {
+        for (int attempt = 0; attempt < 20; attempt++) {
+            ArrayList<Integer> currentChildren = listChildPids();
+            for (int childPid : currentChildren) {
+                if (!previousChildren.contains(childPid)) return childPid;
+            }
+            try {
+                Thread.sleep(5);
+            }
+            catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return -1;
+            }
+        }
+        return -1;
+    }
+
+    private static void createDebugThread(final InputStream inputStream) {''',
+    "Add a safe Android /proc fallback for child process PID lookup"
 )
 
 replace_once(

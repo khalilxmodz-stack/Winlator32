@@ -525,13 +525,13 @@ replace_once(
 replace_once(
     app / "src/main/java/com/winlator/xenvironment/RootFSInstaller.java",
     '    public static final byte LATEST_VERSION = 24; // TODO increment it on rootfs update',
-    '    public static final byte LATEST_VERSION = 25; // Winlator32: Wine32 i386 overlay',
+    '    public static final byte LATEST_VERSION = 26; // Winlator32: initialized Win32 prefixes',
     "RootFS version"
 )
 replace_once(
     app / "src/main/java/com/winlator/xenvironment/RootFSInstaller.java",
     '    public static final byte UPDATE_WINEPREFIX_VERSION = 16; // set it if main wine version change',
-    '    public static final byte UPDATE_WINEPREFIX_VERSION = 25; // Recreate prefixes for 32-bit Wine',
+    '    public static final byte UPDATE_WINEPREFIX_VERSION = 26; // Reinitialize Win32 prefixes with wineboot',
     "Wine prefix migration version"
 )
 replace_once(
@@ -576,6 +576,13 @@ replace_once(
 )
 
 replace_once(
+    app / "src/main/java/com/winlator/container/Container.java",
+    '    public static final String DEFAULT_DXWRAPPER = DXWrappers.DXVK;',
+    '    public static final String DEFAULT_DXWRAPPER = DXWrappers.WINED3D;',
+    "Use WineD3D by default because this ARM32 build has no Vulkan backend"
+)
+
+replace_once(
     app / "src/main/java/com/winlator/core/DefaultVersion.java",
     '    public static final String WINED3D = WineInfo.MAIN_WINE_VERSION;',
     '    public static final String WINED3D = "10.10"; // Component package version remains independent of Wine32',
@@ -610,14 +617,20 @@ replace_once(
     }''',
     '''    private boolean extractContainerPatternFile(String wineVersion, File containerDir) {
         if (WineInfo.isMainWineVersion(wineVersion)) {
-            // A 32-bit-only prefix must not reuse the upstream 64-bit system32/syswow64 template.
+            // Build a clean Win32 prefix skeleton; wineboot creates the real registry and system files.
             File prefixDir = new File(containerDir, ".wine");
             File driveC = new File(prefixDir, "drive_c");
-            File system32 = new File(driveC, "windows/system32");
+            File windows = new File(driveC, "windows");
+            File system32 = new File(windows, "system32");
+            File syswow64 = new File(windows, "syswow64");
             File users = new File(driveC, "users/xuser");
-            if (!system32.mkdirs() && !system32.isDirectory()) return false;
-            if (!users.mkdirs() && !users.isDirectory()) return false;
+            File dosdevices = new File(prefixDir, "dosdevices");
+            File[] requiredDirs = new File[]{system32, syswow64, users, dosdevices};
+            for (File directory : requiredDirs) {
+                if (!directory.mkdirs() && !directory.isDirectory()) return false;
+            }
             new File(driveC, "users/Public").mkdirs();
+            new File(driveC, "ProgramData").mkdirs();
             return true;
         }
         else {
@@ -628,6 +641,25 @@ replace_once(
         }
     }''',
     "Create clean Win32 prefix instead of using a WoW64 template"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/container/ContainerManager.java",
+    '''            if (!extractContainerPatternFile(container.getWineVersion(), containerDir)) {
+                FileUtils.delete(containerDir);
+                return null;
+            }
+
+            container.saveData();''',
+    '''            if (!extractContainerPatternFile(container.getWineVersion(), containerDir)) {
+                FileUtils.delete(containerDir);
+                return null;
+            }
+
+            // First launch must run wineboot before showing the container desktop.
+            container.putExtra("wineprefixNeedsUpdate", "t");
+            container.saveData();''',
+    "Initialize every new Win32 prefix with wineboot on first launch"
 )
 
 replace_once(
@@ -656,6 +688,76 @@ replace_once(
         }
         String command = rootDir+"/usr/local/bin/box86 "+wineCommand;''',
     "Launch the actual ELF32 Wine loader through Box86"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/XServerDisplayActivity.java",
+    '''            this.graphicsDriver = GraphicsDrivers.parseIdentifiers(graphicsDriver);
+            this.graphicsDriverConfig = GraphicsDrivers.parseConfigs(graphicsDriver, graphicsDriverConfig);
+            this.dxwrapper = DXWrappers.parseIdentifier(dxwrapper);''',
+    '''            if (!android.os.Process.is64Bit()) dxwrapper = DXWrappers.WINED3D;
+            this.graphicsDriver = GraphicsDrivers.parseIdentifiers(graphicsDriver);
+            this.graphicsDriverConfig = GraphicsDrivers.parseConfigs(graphicsDriver, graphicsDriverConfig);
+            this.dxwrapper = DXWrappers.parseIdentifier(dxwrapper);''',
+    "Force a non-Vulkan Direct3D wrapper on ARM32, including migrated containers"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/container/DXWrapperPicker.java",
+    '''        for (int i = 0; i < apiNames.length; i++) {
+            final TaggedSelectionBox taggedSelectionBox = new TaggedSelectionBox(context);''',
+    '''        for (int i = 0; i < apiNames.length; i++) {
+            // VKD3D is Vulkan-only and cannot run in this ARM32 build.
+            if (i == 1 && !android.os.Process.is64Bit()) continue;
+            final TaggedSelectionBox taggedSelectionBox = new TaggedSelectionBox(context);''',
+    "Hide the unsupported DirectX 12/VKD3D selector on ARM32"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/XServerDisplayActivity.java",
+    '        VKD3DConfigDialog.setEnvVars(dxwrapperConfig[1], envVars);',
+    '        if (android.os.Process.is64Bit()) VKD3DConfigDialog.setEnvVars(dxwrapperConfig[1], envVars);',
+    "Do not configure VKD3D on ARM32"
+)
+replace_once(
+    app / "src/main/java/com/winlator/XServerDisplayActivity.java",
+    '        GeneralComponents.extractFile(GeneralComponents.Type.VKD3D, this, dxwrapperConfig[1].get("version"), DefaultVersion.VKD3D);',
+    '        if (android.os.Process.is64Bit()) GeneralComponents.extractFile(GeneralComponents.Type.VKD3D, this, dxwrapperConfig[1].get("version"), DefaultVersion.VKD3D);',
+    "Do not extract Vulkan-only VKD3D on ARM32"
+)
+replace_once(
+    app / "src/main/java/com/winlator/XServerDisplayActivity.java",
+    '''    private void restoreBuiltinDllFiles(final String... dlls) {
+        File rootDir = rootFS.getRootDir();
+        File wineDir = new File(rootDir, rootFS.getWinePath());
+        File wineSystem32Dir = new File(wineDir, "/lib/wine/x86_64-windows");
+        File wineSysWoW64Dir = new File(wineDir, "/lib/wine/i386-windows");
+        File containerSystem32Dir = new File(rootDir, RootFS.WINEPREFIX+"/drive_c/windows/system32");
+        File containerSysWoW64Dir = new File(rootDir, RootFS.WINEPREFIX+"/drive_c/windows/syswow64");;
+
+        for (String dll : dlls) {
+            FileUtils.copy(new File(wineSysWoW64Dir, dll), new File(containerSysWoW64Dir, dll));
+            FileUtils.copy(new File(wineSystem32Dir, dll), new File(containerSystem32Dir, dll));
+        }
+    }''',
+    '''    private void restoreBuiltinDllFiles(final String... dlls) {
+        // Wine32's Debian runtime supplies ELF built-in modules; Wine loads these internally.
+        // Do not copy missing PE files from the upstream x86_64/i386-windows directories.
+        if (!android.os.Process.is64Bit()) return;
+
+        File rootDir = rootFS.getRootDir();
+        File wineDir = new File(rootDir, rootFS.getWinePath());
+        File wineSystem32Dir = new File(wineDir, "/lib/wine/x86_64-windows");
+        File wineSysWoW64Dir = new File(wineDir, "/lib/wine/i386-windows");
+        File containerSystem32Dir = new File(rootDir, RootFS.WINEPREFIX+"/drive_c/windows/system32");
+        File containerSysWoW64Dir = new File(rootDir, RootFS.WINEPREFIX+"/drive_c/windows/syswow64");;
+
+        for (String dll : dlls) {
+            FileUtils.copy(new File(wineSysWoW64Dir, dll), new File(containerSysWoW64Dir, dll));
+            FileUtils.copy(new File(wineSystem32Dir, dll), new File(containerSystem32Dir, dll));
+        }
+    }''',
+    "Avoid copying non-existent upstream PE DLLs into a 32-bit Wine prefix"
 )
 
 replace_once(

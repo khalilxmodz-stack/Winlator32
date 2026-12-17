@@ -53,7 +53,7 @@ if 'wine32/rootfs-i386.tzst' not in rootfs_installer_text or 'LATEST_VERSION = 2
     raise SystemExit("ERROR: RootFS installer does not extract the Wine32 overlay/version")
 if 'MAIN_WINE_VERSION = "5.0.3"' not in wine_info_text:
     raise SystemExit("ERROR: main Wine version is not set to the bundled i386 runtime")
-if '32-bit-only prefix' not in container_manager_text:
+if 'clean Win32 prefix skeleton' not in container_manager_text:
     raise SystemExit("ERROR: container creation still uses the upstream WoW64 prefix template")
 if 'wineprefixNeedsUpdate", "t"' not in container_manager_text or 'dosdevices' not in container_manager_text:
     raise SystemExit("ERROR: new Win32 prefixes are not prepared for first-boot wineboot")

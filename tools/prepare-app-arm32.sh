@@ -495,6 +495,252 @@ PY
 echo "Winlator32 ARM32 source preparation complete."
 
 
+# Harden ARM32 first-start diagnostics and hide the unusable Vulkan selector.
+python3 - "$APP_MODULE_DIR" <<'PY'
+from pathlib import Path
+import sys
+
+app = Path(sys.argv[1])
+
+def replace_once(path: Path, old: str, new: str, label: str) -> None:
+    source = path.read_text(encoding="utf-8")
+    if new in source:
+        print(f"Already patched: {label}")
+        return
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(f"Refusing ARM32 startup patch ({label}): expected exactly one match, found {count}")
+    path.write_text(source.replace(old, new, 1), encoding="utf-8")
+    print(f"Patched: {label}")
+
+replace_once(
+    app / "src/main/java/com/winlator/container/GraphicsDriverPicker.java",
+    '''        String[] identifiers = GraphicsDrivers.parseIdentifiers(selectedGraphicsDriver);
+        KeyValueSet[] configs = GraphicsDrivers.parseConfigs(selectedGraphicsDriver, graphicsDriverConfig);
+
+        final String[] apiNames = {"Vulkan", "OpenGL"};
+        for (int i = 0; i < apiNames.length; i++) {''',
+    '''        String[] identifiers = GraphicsDrivers.parseIdentifiers(selectedGraphicsDriver);
+        KeyValueSet[] configs = GraphicsDrivers.parseConfigs(selectedGraphicsDriver, graphicsDriverConfig);
+        final boolean arm32 = !android.os.Process.is64Bit();
+
+        if (arm32) {
+            android.widget.TextView status = new android.widget.TextView(context);
+            status.setText("Vulkan is disabled in this 32-bit build. OpenGL will be used.");
+            status.setTextSize(12);
+            status.setEnabled(false);
+            container.addView(status);
+        }
+
+        final String[] apiNames = {"Vulkan", "OpenGL"};
+        for (int i = 0; i < apiNames.length; i++) {
+            if (arm32 && i == 0) continue;''',
+    "Explain Vulkan unavailability and hide its inactive selector"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/container/GraphicsDriverPicker.java",
+    '''    public String getGraphicsDriver() {
+        StringBuilder graphicsDriver = new StringBuilder();
+        for (int i = 0; i < container.getChildCount(); i++) {
+            TaggedSelectionBox taggedSelectionBox = (TaggedSelectionBox)container.getChildAt(i);
+            if (graphicsDriver.length() > 0) graphicsDriver.append(',');
+            graphicsDriver.append(StringUtils.parseIdentifier(taggedSelectionBox.getSelectedItem()));
+        }
+        return graphicsDriver.toString();
+    }''',
+    '''    public String getGraphicsDriver() {
+        if (!android.os.Process.is64Bit()) {
+            for (int i = 0; i < container.getChildCount(); i++) {
+                View child = container.getChildAt(i);
+                if (child instanceof TaggedSelectionBox) {
+                    TaggedSelectionBox selection = (TaggedSelectionBox)child;
+                    return GraphicsDrivers.NONE+","+StringUtils.parseIdentifier(selection.getSelectedItem());
+                }
+            }
+            return GraphicsDrivers.NONE+","+GraphicsDrivers.DEFAULT_OPENGL_DRIVER;
+        }
+
+        StringBuilder graphicsDriver = new StringBuilder();
+        for (int i = 0; i < container.getChildCount(); i++) {
+            View child = container.getChildAt(i);
+            if (!(child instanceof TaggedSelectionBox)) continue;
+            TaggedSelectionBox taggedSelectionBox = (TaggedSelectionBox)child;
+            if (graphicsDriver.length() > 0) graphicsDriver.append(',');
+            graphicsDriver.append(StringUtils.parseIdentifier(taggedSelectionBox.getSelectedItem()));
+        }
+        return graphicsDriver.toString();
+    }''',
+    "Persist OpenGL-only graphics settings safely on ARM32"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/container/GraphicsDriverPicker.java",
+    '''    public String getGraphicsDriverConfig() {
+        StringBuilder graphicsDriverConfig = new StringBuilder();
+        for (int i = 0; i < container.getChildCount(); i++) {
+            TaggedSelectionBox taggedSelectionBox = (TaggedSelectionBox)container.getChildAt(i);
+            if (graphicsDriverConfig.length() > 0) graphicsDriverConfig.append('|');
+            graphicsDriverConfig.append(taggedSelectionBox.getTag().toString());
+        }
+        return graphicsDriverConfig.toString();
+    }''',
+    '''    public String getGraphicsDriverConfig() {
+        if (!android.os.Process.is64Bit()) {
+            for (int i = 0; i < container.getChildCount(); i++) {
+                View child = container.getChildAt(i);
+                if (child instanceof TaggedSelectionBox) {
+                    return "|"+((TaggedSelectionBox)child).getTag().toString();
+                }
+            }
+            return "|";
+        }
+
+        StringBuilder graphicsDriverConfig = new StringBuilder();
+        for (int i = 0; i < container.getChildCount(); i++) {
+            View child = container.getChildAt(i);
+            if (!(child instanceof TaggedSelectionBox)) continue;
+            TaggedSelectionBox taggedSelectionBox = (TaggedSelectionBox)child;
+            if (graphicsDriverConfig.length() > 0) graphicsDriverConfig.append('|');
+            graphicsDriverConfig.append(taggedSelectionBox.getTag().toString());
+        }
+        return graphicsDriverConfig.toString();
+    }''',
+    "Keep ARM32 OpenGL configuration aligned with its driver identifier"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/core/ProcessHelper.java",
+    '''            for (String name : envVars) environment.put(name, envVars.get(name));''',
+    '''            if (envVars != null) {
+                for (String name : envVars) environment.put(name, envVars.get(name));
+            }''',
+    "Allow guest process launch without a nullable environment crash"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/core/ProcessHelper.java",
+    '''            Field pidField = process.getClass().getDeclaredField("pid");
+            pidField.setAccessible(true);
+            pid = pidField.getInt(process);
+            pidField.setAccessible(false);''',
+    '''            // Process.pid() is supported by the app's Android 12+ minimum API.
+            // Avoid hidden-field reflection, which can fail on newer Android runtimes.
+            pid = (int)process.pid();''',
+    "Use the public process ID API instead of hidden-field reflection"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/core/ProcessHelper.java",
+    '''        catch (Exception e) {}''',
+    '''        catch (Exception e) {
+            android.util.Log.e("Winlator32", "Failed to start guest command: "+command, e);
+            if (terminationCallback != null) terminationCallback.call(127);
+        }''',
+    "Report process creation failures and complete the termination callback"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/xenvironment/components/GuestProgramLauncherComponent.java",
+    '''            extractBox86File();
+            copyDefaultBox86RCFile();
+            pid = execGuestProgram();''',
+    '''            extractBox86File();
+            copyDefaultBox86RCFile();
+
+            RootFS rootFS = environment.getRootFS();
+            File box86Binary = new File(rootFS.getRootDir(), "/usr/local/bin/box86");
+            File wineBinary = new File(rootFS.getRootDir(), "/usr/lib/wine/wine");
+            File wineServerBinary = new File(rootFS.getRootDir(), "/usr/lib/wine/wineserver32");
+            if (!box86Binary.isFile() || !wineBinary.isFile() || !wineServerBinary.isFile()) {
+                android.util.Log.e("Winlator32", "ARM32 runtime is incomplete: box86="+box86Binary.isFile()+
+                        ", wine="+wineBinary.isFile()+", wineserver="+wineServerBinary.isFile());
+                if (terminationCallback != null) terminationCallback.call(127);
+                return;
+            }
+            FileUtils.chmod(box86Binary, 0755);
+            FileUtils.chmod(wineBinary, 0755);
+            FileUtils.chmod(wineServerBinary, 0755);
+            pid = execGuestProgram();''',
+    "Validate and set executable permissions on the Box86/Wine runtime before launch"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/xenvironment/components/GuestProgramLauncherComponent.java",
+    'int box86Logs = preferences.getInt("box64_logs", 0);',
+    'int box86Logs = preferences.getInt("box64_logs", android.os.Process.is64Bit() ? 0 : 1);',
+    "Enable useful Box86 diagnostics by default on ARM32"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/XServerDisplayActivity.java",
+    'boolean enableLogs = preferences.getBoolean("enable_wine_debug", false) || preferences.getInt("box64_logs", 0) >= 1;',
+    'boolean enableLogs = preferences.getBoolean("enable_wine_debug", false) || preferences.getInt("box64_logs", android.os.Process.is64Bit() ? 0 : 1) >= 1;',
+    "Keep Box86/Wine logs available on ARM32"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/XServerDisplayActivity.java",
+    '''                    else finish();
+                });
+                return;''',
+    '''                    else {
+                        preloaderDialog.closeOnUiThread();
+                        android.util.Log.e("Winlator32", "Wine32 prefix initialization failed with exit code "+status);
+                        if (debugDialog != null) {
+                            new androidx.appcompat.app.AlertDialog.Builder(this)
+                                    .setTitle("Winlator32 startup failed")
+                                    .setMessage("Wine32 could not initialize this container (exit code "+status+"). Open Logs to inspect Box86 and Wine output.")
+                                    .setPositiveButton("View logs", (dialog, which) -> debugDialog.show())
+                                    .setNegativeButton("Back", (dialog, which) -> finish())
+                                    .setCancelable(false)
+                                    .show();
+                        }
+                        else finish();
+                    }
+                });
+                return;''',
+    "Show a useful Wine32 prefix initialization error instead of silently returning home"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/XServerDisplayActivity.java",
+    '''        boolean enableWineDebug = preferences.getBoolean("enable_wine_debug", false);
+        String wineDebugChannels = preferences.getString("wine_debug_channels", SettingsFragment.DEFAULT_WINE_DEBUG_CHANNELS);
+        envVars.put("WINEDEBUG", enableWineDebug && !wineDebugChannels.isEmpty() ? "+"+wineDebugChannels.replace(",", ",+") : "-all");''',
+    '''        boolean enableWineDebug = preferences.getBoolean("enable_wine_debug", false) ||
+                (!android.os.Process.is64Bit() && preferences.getInt("box64_logs", 1) >= 1);
+        String wineDebugChannels = preferences.getString("wine_debug_channels", SettingsFragment.DEFAULT_WINE_DEBUG_CHANNELS);
+        envVars.put("WINEDEBUG", enableWineDebug && !wineDebugChannels.isEmpty() ? "+"+wineDebugChannels.replace(",", ",+") : "-all");''',
+    "Expose Wine errors in the runtime log on ARM32"
+)
+
+replace_once(
+    app / "src/main/java/com/winlator/XServerDisplayActivity.java",
+    '        guestProgramLauncherComponent.setTerminationCallback((status) -> exit());',
+    '''        guestProgramLauncherComponent.setTerminationCallback((status) -> {
+            if (status == 0) {
+                runOnUiThread(() -> exit());
+            }
+            else {
+                runOnUiThread(() -> {
+                    android.util.Log.e("Winlator32", "Wine/Box86 guest process stopped with exit code "+status);
+                    if (debugDialog != null) debugDialog.show();
+                    else new androidx.appcompat.app.AlertDialog.Builder(this)
+                            .setTitle("Wine/Box86 stopped")
+                            .setMessage("The Windows environment stopped with exit code "+status+". Check the runtime log before trying again.")
+                            .setPositiveButton("Close", (dialog, which) -> exit())
+                            .show();
+                });
+            }
+        });''',
+    "Keep failed Wine/Box86 launches visible and open their runtime logs"
+)
+
+print("Winlator32 ARM32 startup hardening complete.")
+PY
+
+
 # Add a genuine 32-bit x86 Wine runtime and configure a Win32-only prefix.
 python3 - "$APP_MODULE_DIR" <<'PY'
 from pathlib import Path

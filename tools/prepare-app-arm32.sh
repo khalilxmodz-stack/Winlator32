@@ -675,18 +675,20 @@ replace_once(
                 });
                 return;''',
     '''                    else {
-                        preloaderDialog.closeOnUiThread();
-                        android.util.Log.e("Winlator32", "Wine32 prefix initialization failed with exit code "+status);
-                        if (debugDialog != null) {
-                            new androidx.appcompat.app.AlertDialog.Builder(this)
-                                    .setTitle("Winlator32 startup failed")
-                                    .setMessage("Wine32 could not initialize this container (exit code "+status+"). Open Logs to inspect Box86 and Wine output.")
-                                    .setPositiveButton("View logs", (dialog, which) -> debugDialog.show())
-                                    .setNegativeButton("Back", (dialog, which) -> finish())
-                                    .setCancelable(false)
-                                    .show();
-                        }
-                        else finish();
+                        runOnUiThread(() -> {
+                            preloaderDialog.closeOnUiThread();
+                            android.util.Log.e("Winlator32", "Wine32 prefix initialization failed with exit code "+status);
+                            if (debugDialog != null) {
+                                new androidx.appcompat.app.AlertDialog.Builder(this)
+                                        .setTitle("Winlator32 startup failed")
+                                        .setMessage("Wine32 could not initialize this container (exit code "+status+"). Open Logs to inspect Box86 and Wine output.")
+                                        .setPositiveButton("View logs", (dialog, which) -> debugDialog.show())
+                                        .setNegativeButton("Back", (dialog, which) -> finish())
+                                        .setCancelable(false)
+                                        .show();
+                            }
+                            else finish();
+                        });
                     }
                 });
                 return;''',

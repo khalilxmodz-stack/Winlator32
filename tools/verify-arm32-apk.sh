@@ -26,8 +26,9 @@ rootfs_installer_source = (source_root / "app/app/src/main/java/com/winlator/xen
 wine_info_source = (source_root / "app/app/src/main/java/com/winlator/core/WineInfo.java")
 container_manager_source = (source_root / "app/app/src/main/java/com/winlator/container/ContainerManager.java")
 container_source = (source_root / "app/app/src/main/java/com/winlator/container/Container.java")
+default_version_source = (source_root / "app/app/src/main/java/com/winlator/core/DefaultVersion.java")
 display_source = (source_root / "app/app/src/main/java/com/winlator/XServerDisplayActivity.java")
-if not all(path.is_file() for path in (components_source, launcher_source, rootfs_installer_source, wine_info_source, container_manager_source, container_source, display_source)):
+if not all(path.is_file() for path in (components_source, launcher_source, rootfs_installer_source, wine_info_source, container_manager_source, container_source, default_version_source, display_source)):
     raise SystemExit("ERROR: ARM32/Wine32 application overlay sources are missing; run tools/prepare-app-arm32.sh first")
 components_text = components_source.read_text(encoding="utf-8")
 launcher_text = launcher_source.read_text(encoding="utf-8")
@@ -35,6 +36,7 @@ rootfs_installer_text = rootfs_installer_source.read_text(encoding="utf-8")
 wine_info_text = wine_info_source.read_text(encoding="utf-8")
 container_manager_text = container_manager_source.read_text(encoding="utf-8")
 container_text = container_source.read_text(encoding="utf-8")
+default_version_text = default_version_source.read_text(encoding="utf-8")
 display_text = display_source.read_text(encoding="utf-8")
 asset_folder = components_text.split("private String assetFolder()", 1)[1].split("private File getSource", 1)[0]
 install_mode = components_text.split("private InstallMode getInstallMode()", 1)[1].split("private boolean isVersioned()", 1)[0]
@@ -57,7 +59,13 @@ if 'wineprefixNeedsUpdate", "t"' not in container_manager_text or 'dosdevices' n
     raise SystemExit("ERROR: new Win32 prefixes are not prepared for first-boot wineboot")
 if 'DEFAULT_DXWRAPPER = DXWrappers.WINED3D' not in container_text:
     raise SystemExit("ERROR: ARM32 containers do not default to the non-Vulkan WineD3D wrapper")
-if 'if (!android.os.Process.is64Bit()) dxwrapper = DXWrappers.WINED3D;' not in display_text:
+if 'DEFAULT_WINCOMPONENTS = "direct3d=0' not in container_text:
+    raise SystemExit("ERROR: ARM32 containers still enable optional native Direct3D DLLs by default")
+if 'WINED3D = WineInfo.MAIN_WINE_VERSION' not in default_version_text:
+    raise SystemExit("ERROR: default WineD3D is not the version bundled with Wine32")
+if 'wincomponents = Container.FALLBACK_WINCOMPONENTS;' not in display_text:
+    raise SystemExit("ERROR: migrated ARM32 containers still use optional WoW64/native Windows components")
+if 'if (!android.os.Process.is64Bit()) {' not in display_text:
     raise SystemExit("ERROR: existing containers are not protected from Vulkan-only DXVK on ARM32")
 if 'if (android.os.Process.is64Bit()) GeneralComponents.extractFile(GeneralComponents.Type.VKD3D' not in display_text:
     raise SystemExit("ERROR: ARM32 still attempts to install Vulkan-only VKD3D")
